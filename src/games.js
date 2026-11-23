@@ -38,4 +38,13 @@ export const GAMES = [
     href: '/class-sim/racing/',
     multiplayer: false,
   },
+  {
+    id: 'metro',
+    name: '地铁线路设计器',
+    icon: '🚇',
+    tagline: '画任意多条线路、任意多个站，站名位置、颜色、花纹全可调，还能用真实城市或中国地图做背景。',
+    tags: ['绘图工具', '带存档'],
+    href: '/class-sim/metro/',
+    multiplayer: false,
+  },
 ];
