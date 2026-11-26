@@ -10,6 +10,7 @@ import ChatSidebar from './components/ChatSidebar.jsx';
 import FeedbackPanel from './components/FeedbackPanel.jsx';
 import AdminManager from './components/AdminManager.jsx';
 import PollingMatch from './components/PollingMatch.jsx';
+import CustomGamesSection from './components/CustomGamesSection.jsx';
 import { callAuth, getToken, clearToken } from './cloud.js';
 
 // 管理员用户名（与云函数中的常量保持一致）
@@ -111,6 +112,8 @@ export default function App() {
       {user && room && (
         <RoomView room={room} me={user.username} onLeave={() => setRoom(null)} />
       )}
+
+      <CustomGamesSection isAdmin={isAdmin} />
 
       <MemberList />
 

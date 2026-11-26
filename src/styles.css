@@ -289,3 +289,23 @@ a.game-card:hover { transform: translateY(-4px); border-color: #8b5cf6; box-shad
 .admin-add h3 { font-size: 13px; margin-bottom: 6px; }
 .role-tag { display: inline-block; margin-left: 8px; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: rgba(148,163,184,0.2); color: #cbd5e1; }
 .role-tag.super { background: rgba(251,191,36,0.2); color: #fde68a; }
+
+/* ---------- 自制游戏入口 ---------- */
+.custom-games-section { margin: 18px 0; }
+.custom-games-section .section-title { font-size: 15px; margin-bottom: 10px; color: #fbbf24; }
+.custom-games-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.cg-entry {
+  display: flex; align-items: center; gap: 14px; text-decoration: none;
+  background: rgba(22, 30, 56, 0.85); border: 1px solid var(--border);
+  border-radius: 14px; padding: 16px 18px; color: inherit;
+  transition: transform .14s ease, border-color .14s ease;
+}
+.cg-entry:hover { transform: translateY(-2px); }
+.cg-entry.build:hover { border-color: #8b5cf6; box-shadow: 0 6px 24px rgba(139, 92, 246, 0.28); }
+.cg-entry.browse:hover { border-color: #22c55e; box-shadow: 0 6px 24px rgba(34, 197, 94, 0.24); }
+.cg-entry-icon { font-size: 30px; line-height: 1; flex-shrink: 0; }
+.cg-entry-body { flex: 1; min-width: 0; }
+.cg-entry-body h3 { font-size: 15px; margin: 0 0 4px; }
+.cg-entry-body p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.cg-entry-go { font-size: 13px; color: #a78bfa; white-space: nowrap; flex-shrink: 0; }
+.cg-entry.browse .cg-entry-go { color: #86efac; }

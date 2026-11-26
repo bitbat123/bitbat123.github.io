@@ -5,6 +5,7 @@ const { store } = require('./pgstore.js');
 const { rooms, chat } = require('./social.js');
 const { matches } = require('./matches.js');
 const { admins, feedback } = require('./feedback.js');
+const { games } = require('./customGames.js');
 
 const ADMIN_USERNAME = 'bitbat';
 const ROOM_GAMES = ['bomb', 'gomoku', 'racing', 'class-sim'];
@@ -92,8 +93,10 @@ async function handleSocial(event, secret) {
     // ---- 聊天室 ----
     case 'chatSend': {
       const body = String(event.body || '');
-      if (!body.trim()) return { ok: false, message: '消息为空' };
-      if (body.length > 2000) return { ok: false, message: '消息过长（最多 2000 字）' };
+      const attachments = Array.isArray(event.attachments) ? event.attachments : [];
+      if (!body.trim() && !attachments.length) return { ok: false, message: '消息为空' };
+      if (body.length > 20000) return { ok: false, message: '消息过长（最多 20000 字）' };
+      if (attachments.length > 6) return { ok: false, message: '一条消息最多 6 个文件' };
       const to = event.to ? String(event.to) : '';
       let channel = 'public';
       if (to) {
@@ -102,8 +105,20 @@ async function handleSocial(event, secret) {
         if (!exists) return { ok: false, message: '对方不存在' };
         channel = chat.dmChannel(me, to);
       }
-      const saved = await chat.send({ channel, sender: me, body, format: event.format });
-      return { ok: true, message: saved };
+      try {
+        const saved = await chat.send({ channel, sender: me, body, format: event.format, attachments });
+        return { ok: true, message: saved };
+      } catch (e) {
+        return { ok: false, message: e.message };
+      }
+    }
+    case 'chatFile': {
+      try {
+        const f = await chat.file(Number(event.id));
+        return { ok: true, file: f };
+      } catch (e) {
+        return { ok: false, message: e.message };
+      }
     }
     case 'chatFetch': {
       const to = event.to ? String(event.to) : '';
@@ -248,6 +263,51 @@ async function handleSocial(event, secret) {
       }
     }
 
+    // ---- 自定义游戏（管理员制作，所有人玩） ----
+    case 'gameList': {
+      const isAdmin = !!(await admins.roleOf(me));
+      return { ok: true, games: await games.list({ onlyPublished: !isAdmin }) };
+    }
+    case 'gameGet': {
+      try {
+        const g = await games.get(String(event.slug || ''));
+        if (!g) return { ok: false, message: '游戏不存在' };
+        const isAdmin = !!(await admins.roleOf(me));
+        if (!g.published && !isAdmin) return { ok: false, message: '游戏未发布' };
+        await games.bumpPlay(g.slug);
+        return { ok: true, game: g, isAdmin };
+      } catch (e) {
+        return { ok: false, message: e.message };
+      }
+    }
+    case 'gameSave': {
+      if (!(await admins.roleOf(me))) return { ok: false, message: '需要管理员权限' };
+      try {
+        const g = await games.save({
+          slug: String(event.slug || ''),
+          title: event.title,
+          description: event.description,
+          html: event.html,
+          icon: event.icon,
+          published: event.published,
+          author: me,
+        });
+        return { ok: true, game: g };
+      } catch (e) {
+        return { ok: false, message: e.message };
+      }
+    }
+    case 'gameDelete': {
+      if (!(await admins.roleOf(me))) return { ok: false, message: '需要管理员权限' };
+      try {
+        const ok2 = await games.remove(String(event.slug || ''));
+        if (!ok2) return { ok: false, message: '游戏不存在' };
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, message: e.message };
+      }
+    }
+
     default:
       return { ok: false, message: '未知操作' };
   }
@@ -258,11 +318,12 @@ exports.main = async (event = {}) => {
     const secret = process.env.AUTH_SECRET || '';
     const socialActions = new Set([
       'roomCreate', 'roomList', 'roomJoin', 'roomApprove', 'roomLeave', 'roomMembers',
-      'chatSend', 'chatFetch',
+      'chatSend', 'chatFetch', 'chatFile',
       'matchCreate', 'matchJoin', 'matchState', 'matchList', 'matchCode',
       'matchReady', 'matchAdvance', 'matchFinish',
       'feedbackAdd', 'feedbackMy', 'feedbackList', 'feedbackReview',
       'adminWhoAmI', 'adminList', 'adminAdd', 'adminRemove', 'adminSetRole',
+      'gameList', 'gameGet', 'gameSave', 'gameDelete',
     ]);
     if (socialActions.has(event.action)) {
       return await handleSocial(event, secret);

@@ -158,26 +158,53 @@ const rooms = {
 };
 
 // ---------------- 聊天室 ----------------
+const MAX_MESSAGE = 20000;    // 单条消息最多 20000 字
+const MAX_FILES = 6;          // 单条消息最多带 6 个文件
+const MAX_FILE_BYTES = 900 * 1024;   // 单个文件最大 900KB（base64 后约 1.2MB）
+
 const chat = {
-  async send({ channel, sender, body, format }) {
+  async send({ channel, sender, body, format, attachments }) {
     checkUsername(sender);
     const ch = String(channel || 'public').slice(0, 40);
-    const text = String(body || '').slice(0, 2000);
+    const text = String(body || '').slice(0, MAX_MESSAGE);
     const fmt = format === 'plain' ? 'plain' : 'markdown';
-    if (!text.trim()) throw new Error('消息为空');
+
+    // 附件只存元数据在 messages 里，文件本体在 social.chat_files
+    const metas = [];
+    const incoming = Array.isArray(attachments) ? attachments.slice(0, MAX_FILES) : [];
+    for (const a of incoming) {
+      const data = String(a.data || '');
+      const name = String(a.name || '文件').slice(0, 120);
+      const mime = String(a.mime || 'application/octet-stream').slice(0, 100);
+      const size = Number(a.size) || 0;
+      if (!data) continue;
+      if (data.length > MAX_FILE_BYTES * 1.4) throw new Error(`文件「${name}」太大（上限约 900KB）`);
+      const res = await run(
+        `WITH ins AS (
+           INSERT INTO social.chat_files (channel, sender, name, mime, size, data)
+           VALUES (${litText(ch)}, ${lit(sender)}, ${litText(name)}, ${litText(mime)}, ${size}, ${litText(data)})
+           RETURNING id
+         ) SELECT id FROM ins`,
+      );
+      const r = parseRows(res)[0];
+      if (r) metas.push({ id: Number(r.id), name, mime, size });
+    }
+
+    if (!text.trim() && !metas.length) throw new Error('消息为空');
+
     // 注意：ExecutePGSql 对 INSERT ... RETURNING 不返回 Rows（Columns 为 null），
     // 必须用 CTE 包一层才能拿到插入结果。
     const res = await run(
       `WITH ins AS (
-         INSERT INTO social.messages (channel, sender, body, format)
-         VALUES (${litText(ch)}, ${lit(sender)}, ${litText(text)}, ${lit(fmt)})
+         INSERT INTO social.messages (channel, sender, body, format, files)
+         VALUES (${litText(ch)}, ${lit(sender)}, ${litText(text)}, ${lit(fmt)}, ${litText(JSON.stringify(metas))})
          RETURNING id, created_at, format
        )
        SELECT id, created_at, format FROM ins`,
     );
     const r = parseRows(res)[0];
     if (!r) throw new Error('消息写入失败');
-    return { id: Number(r.id), at: r.created_at, sender, body: text, format: r.format };
+    return { id: Number(r.id), at: r.created_at, sender, body: text, format: r.format, files: metas };
   },
 
   /** 拉取某频道 id 之后的消息（轮询用） */
@@ -185,19 +212,35 @@ const chat = {
     const ch = String(channel || 'public').slice(0, 40);
     const res = await run(
       `SELECT id, channel, sender, body, COALESCE(format, 'markdown') AS format,
+              COALESCE(files, '[]') AS files,
               extract(epoch from created_at) * 1000 AS ms
          FROM social.messages
         WHERE channel = ${litText(ch)} AND id > ${Number(afterId) || 0}
         ORDER BY id ASC LIMIT ${Math.min(Number(limit) || 100, 200)}`,
     );
-    return parseRows(res).map((r) => ({
-      id: Number(r.id),
-      channel: r.channel,
-      sender: r.sender,
-      body: r.body,
-      format: r.format || 'markdown',
-      at: Number(r.ms),
-    }));
+    return parseRows(res).map((r) => {
+      let files = [];
+      try { files = JSON.parse(r.files || '[]'); } catch { files = []; }
+      return {
+        id: Number(r.id),
+        channel: r.channel,
+        sender: r.sender,
+        body: r.body,
+        format: r.format || 'markdown',
+        files,
+        at: Number(r.ms),
+      };
+    });
+  },
+
+  /** 读取单个附件的 base64 内容（前端点击下载时调用） */
+  async file(id) {
+    const res = await run(
+      `SELECT id, name, mime, size, data FROM social.chat_files WHERE id = ${Number(id) || 0} LIMIT 1`,
+    );
+    const r = parseRows(res)[0];
+    if (!r) throw new Error('文件不存在');
+    return { id: Number(r.id), name: r.name, mime: r.mime, size: Number(r.size), data: r.data };
   },
 
   /** 私聊频道名：两个用户名排序后拼接，保证双方一致 */
@@ -208,4 +251,4 @@ const chat = {
   },
 };
 
-module.exports = { rooms, chat, parseRows, run };
+module.exports = { rooms, chat, parseRows, run, MAX_MESSAGE, MAX_FILES, MAX_FILE_BYTES };
