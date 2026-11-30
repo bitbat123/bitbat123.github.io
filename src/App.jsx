@@ -11,6 +11,7 @@ import FeedbackPanel from './components/FeedbackPanel.jsx';
 import AdminManager from './components/AdminManager.jsx';
 import PollingMatch from './components/PollingMatch.jsx';
 import CustomGamesSection from './components/CustomGamesSection.jsx';
+import TierBadge, { TIER_RANK, TIER_LABEL } from './components/TierBadge.jsx';
 import { callAuth, getToken, clearToken } from './cloud.js';
 
 // 管理员用户名（与云函数中的常量保持一致）
@@ -29,6 +30,7 @@ export default function App() {
   const [showDelete, setShowDelete] = useState(false);
   const [room, setRoom] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [tier, setTier] = useState('bronze');
 
   // 启动时用本地令牌恢复会话，恢复成功则直接进入游戏列表
   useEffect(() => {
@@ -46,6 +48,9 @@ export default function App() {
     callAuth('adminWhoAmI', {})
       .then((r) => setIsAdmin(!!(r && r.ok && r.isAdmin)))
       .catch(() => setIsAdmin(false));
+    callAuth('tierGet', {})
+      .then((r) => { if (r.ok && r.tier) setTier(r.tier); })
+      .catch(() => {});
   }, [user]);
 
   const logout = () => { clearToken(); setUser(null); setGuest(false); setIsAdmin(false); };
@@ -81,7 +86,7 @@ export default function App() {
         <div className="account-bar">
           {user ? (
             <>
-              <span>你好，{user.username}</span>
+              <span>你好，{user.username} <TierBadge tier={tier} short size="small" /></span>
               <button className="logout" onClick={logout}>退出登录</button>
               {user.username !== ADMIN_USERNAME && (
                 <button className="logout danger" onClick={() => setShowDelete(true)}>注销账号</button>
@@ -118,7 +123,24 @@ export default function App() {
       <MemberList />
 
       <main className="home-grid">
-        {GAMES.map((g) => (
+        {GAMES.map((g) => {
+          const locked = g.minTier && (TIER_RANK[tier] ?? 5) > (TIER_RANK[g.minTier] ?? 5);
+          if (locked) {
+            return (
+              <div key={g.id} className="game-card locked" title={g.lockHint || `需要${g.minTier}及以上等级`}>
+                <div className="gc-icon">{g.icon}</div>
+                <div className="gc-body">
+                  <h2>{g.name} 🔒</h2>
+                  <p>{g.lockHint || `需要更高等级才能使用（当前：${TIER_LABEL[tier] || tier}）`}</p>
+                  <div className="gc-tags">
+                    {g.tags.map((t) => (<span key={t} className="gc-tag">{t}</span>))}
+                  </div>
+                </div>
+                <span className="gc-go">不可用</span>
+              </div>
+            );
+          }
+          return (
           <a key={g.id} className="game-card" href={g.href}>
             <div className="gc-icon">{g.icon}</div>
             <div className="gc-body">
@@ -133,7 +155,8 @@ export default function App() {
             </div>
             <span className="gc-go">开始 ›</span>
           </a>
-        ))}
+          );
+        })}
 
         <div className="game-card placeholder">
           <div className="gc-icon">🧩</div>

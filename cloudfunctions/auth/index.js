@@ -6,6 +6,8 @@ const { rooms, chat } = require('./social.js');
 const { matches } = require('./matches.js');
 const { admins, feedback } = require('./feedback.js');
 const { games } = require('./customGames.js');
+const { tiers, aiQuota, publishQuota, TIER_LABEL, isAdminTier, isSuperTier } = require('./tiers.js');
+const { publicList: aiModelList, get: aiModelGet } = require('./models.js');
 
 const ADMIN_USERNAME = 'bitbat';
 const ROOM_GAMES = ['bomb', 'gomoku', 'racing', 'class-sim'];
@@ -263,46 +265,233 @@ async function handleSocial(event, secret) {
       }
     }
 
-    // ---- 自定义游戏（管理员制作，所有人玩） ----
+    // ---- 自定义游戏（青铜及以上都能做，发布需审核） ----
     case 'gameList': {
-      const isAdmin = !!(await admins.roleOf(me));
-      return { ok: true, games: await games.list({ onlyPublished: !isAdmin }) };
+      // 只返回「已发布 + 已通过」的游戏
+      return { ok: true, games: await games.list({ onlyVisible: true }) };
+    }
+    case 'gameMine': {
+      return { ok: true, games: await games.listMine(me) };
+    }
+    case 'gamePending': {
+      if (!isAdminTier(await tiers.of(me))) return { ok: false, message: '需要管理员权限' };
+      return { ok: true, games: await games.listPendingReview() };
     }
     case 'gameGet': {
       try {
         const g = await games.get(String(event.slug || ''));
         if (!g) return { ok: false, message: '游戏不存在' };
-        const isAdmin = !!(await admins.roleOf(me));
-        if (!g.published && !isAdmin) return { ok: false, message: '游戏未发布' };
-        await games.bumpPlay(g.slug);
-        return { ok: true, game: g, isAdmin };
+        const tier = await tiers.of(me);
+        const isAdmin = isAdminTier(tier);
+        const isOwner = g.author === me;
+        const visible = g.published && g.review === 'approved';
+        // 作者和管理员能看未通过审核的；其他人不行
+        if (!visible && !isAdmin && !isOwner) return { ok: false, message: '游戏尚未上架' };
+        if (visible) await games.bumpPlay(g.slug);
+        return { ok: true, game: g, isAdmin, isOwner, tier };
       } catch (e) {
         return { ok: false, message: e.message };
       }
     }
     case 'gameSave': {
-      if (!(await admins.roleOf(me))) return { ok: false, message: '需要管理员权限' };
       try {
+        const tier = await tiers.of(me);
+        const isAdmin = isAdminTier(tier);
+        // 棕名不能做游戏
+        if (tier === 'brown' || !tier) return { ok: false, message: '你当前等级不能制作游戏' };
+
+        const slug = String(event.slug || '');
+        const published = event.published !== false;
+        // 检查是否是新游戏（用于发布配额）
+        const existRes = await games.get(slug);
+        const isNew = !existRes;
+
+        // 发布要消耗配额（草稿不消耗）
+        if (published && !isAdmin) {
+          const wasPublished = existRes && existRes.published;
+          if (!wasPublished) {
+            // 从「未发布」变成「已发布」才扣配额
+            await publishQuota.consume(me);
+          }
+        }
+
         const g = await games.save({
-          slug: String(event.slug || ''),
+          slug,
           title: event.title,
           description: event.description,
           html: event.html,
           icon: event.icon,
-          published: event.published,
-          author: me,
+          published,
+          operator: me,
+          canPublishDirectly: isAdmin,
         });
-        return { ok: true, game: g };
+        const quota = await publishQuota.status(me);
+        return {
+          ok: true,
+          game: g,
+          isNew,
+          needsReview: !isAdmin && published,
+          quota,
+        };
       } catch (e) {
         return { ok: false, message: e.message };
       }
     }
     case 'gameDelete': {
-      if (!(await admins.roleOf(me))) return { ok: false, message: '需要管理员权限' };
       try {
-        const ok2 = await games.remove(String(event.slug || ''));
+        const tier = await tiers.of(me);
+        const ok2 = await games.remove(String(event.slug || ''), me, isSuperTier(tier));
         if (!ok2) return { ok: false, message: '游戏不存在' };
         return { ok: true };
+      } catch (e) {
+        return { ok: false, message: e.message };
+      }
+    }
+    case 'gameReview': {
+      const reviewerTier = await tiers.of(me);
+      if (!isAdminTier(reviewerTier)) return { ok: false, message: '需要管理员权限' };
+      try {
+        const g = await games.review(
+          String(event.slug || ''),
+          String(event.decision || 'approved'),
+          me,
+        );
+        return { ok: true, game: g };
+      } catch (e) {
+        return { ok: false, message: e.message };
+      }
+    }
+
+    // ---- 用户等级 ----
+    case 'tierGet': {
+      try {
+        const summary = await aiQuota.summary(me);
+        const pub = await publishQuota.status(me);
+        return { ok: true, ...summary, publish: pub };
+      } catch (e) {
+        return { ok: false, message: e.message };
+      }
+    }
+    case 'tierList': {
+      if (!isAdminTier(await tiers.of(me))) return { ok: false, message: '需要管理员权限' };
+      return { ok: true, users: await tiers.list() };
+    }
+    case 'tierSet': {
+      const myTier = await tiers.of(me);
+      if (!isSuperTier(myTier)) return { ok: false, message: '需要超级管理员权限' };
+      try {
+        const t = await tiers.set(String(event.username || ''), String(event.tier || ''), me);
+        return { ok: true, tier: t };
+      } catch (e) {
+        return { ok: false, message: e.message };
+      }
+    }
+
+    // ---- AI 额度与模型 ----
+    case 'aiModels': {
+      try {
+        const summary = await aiQuota.summary(me);
+        const list = aiModelList().map((m) => ({
+          ...m,
+          // 买得起 = 剩余点数 >= 价格，或者无限额度
+          affordable: summary.unlimited || summary.left >= m.cost,
+        }));
+        return { ok: true, models: list, ...summary };
+      } catch (e) {
+        return { ok: false, message: e.message };
+      }
+    }
+    case 'aiDeduct': {
+      try {
+        const model = aiModelGet(String(event.modelId || ''));
+        if (!model) return { ok: false, message: '未知模型' };
+        const r = await aiQuota.deduct(me, model.cost);
+        return { ok: true, ...r, cost: model.cost, modelId: model.id };
+      } catch (e) {
+        return { ok: false, message: e.message };
+      }
+    }
+    case 'aiRefund': {
+      try {
+        const model = aiModelGet(String(event.modelId || ''));
+        if (!model) return { ok: false, message: '未知模型' };
+        await aiQuota.refund(me, model.cost);
+        const summary = await aiQuota.summary(me);
+        return { ok: true, ...summary };
+      } catch (e) {
+        return { ok: false, message: e.message };
+      }
+    }
+
+    // ---- AI 历史 ----
+    case 'aiHistory': {
+      try {
+        const { run: pgRun, parseRows: pgRows } = require('./social.js');
+        const res = await pgRun(
+          `SELECT id, role, content, model, extract(epoch from created_at) * 1000 AS ms
+             FROM social.ai_history WHERE username = '${String(me).replace(/'/g, "''")}'
+            ORDER BY id DESC LIMIT 10`,
+        );
+        const rows2 = pgRows(res).map((r) => ({
+          id: Number(r.id),
+          role: r.role,
+          content: r.content,
+          model: r.model || '',
+          at: Number(r.ms),
+        })).reverse();
+        return { ok: true, history: rows2 };
+      } catch (e) {
+        return { ok: false, message: e.message };
+      }
+    }
+    case 'aiClear': {
+      try {
+        const { run: pgRun } = require('./social.js');
+        await pgRun(`DELETE FROM social.ai_history WHERE username = '${String(me).replace(/'/g, "''")}'`);
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, message: e.message };
+      }
+    }
+
+    // ---- AI 连通性自检 ----
+    case 'aiPing': {
+      try {
+        // AI_MODEL_PING 可以填内部 id（dsflasheco）也可以直接填真实模型名（deepseek-v4.1-flash-eco）
+        const pingVal = process.env.AI_MODEL_PING || 'dsflasheco';
+        let model = aiModelGet(pingVal);
+        if (!model) {
+          // 当作真实模型名处理
+          const found = require('./models.js').MODELS.find((m) => m.model === pingVal);
+          model = found || { model: pingVal, effort: 'medium' };
+        }
+        const url = (process.env.AI_BASE_URL || '').replace(/\/$/, '') + '/chat/completions';
+        const resp = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer ' + (process.env.AI_API_KEY || ''),
+          },
+          body: JSON.stringify({
+            model: model.model,
+            messages: [{ role: 'user', content: '只回答两个字：正常' }],
+            max_tokens: 100,
+            reasoning_effort: model.effort,
+          }),
+        });
+        if (!resp.ok) {
+          const t = await resp.text();
+          return { ok: false, message: `网关返回 ${resp.status}：${t.slice(0, 200)}` };
+        }
+        const j = await resp.json();
+        const text = j?.choices?.[0]?.message?.content || '';
+        return {
+          ok: true,
+          reply: text.slice(0, 100),
+          usedModel: j.model || model.model,
+          hasBaseUrl: !!process.env.AI_BASE_URL,
+          hasKey: !!process.env.AI_API_KEY,
+        };
       } catch (e) {
         return { ok: false, message: e.message };
       }
@@ -323,7 +512,9 @@ exports.main = async (event = {}) => {
       'matchReady', 'matchAdvance', 'matchFinish',
       'feedbackAdd', 'feedbackMy', 'feedbackList', 'feedbackReview',
       'adminWhoAmI', 'adminList', 'adminAdd', 'adminRemove', 'adminSetRole',
-      'gameList', 'gameGet', 'gameSave', 'gameDelete',
+      'gameList', 'gameMine', 'gamePending', 'gameGet', 'gameSave', 'gameDelete', 'gameReview',
+      'tierGet', 'tierList', 'tierSet',
+      'aiModels', 'aiDeduct', 'aiRefund', 'aiHistory', 'aiClear', 'aiPing',
     ]);
     if (socialActions.has(event.action)) {
       return await handleSocial(event, secret);

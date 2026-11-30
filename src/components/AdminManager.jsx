@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { callAuth } from '../cloud.js';
+import TierBadge from './TierBadge.jsx';
 
 /**
  * 管理员管理面板（仅超级管理员可见）：
@@ -11,6 +12,7 @@ export default function AdminManager({ me }) {
   const [admins, setAdmins] = useState([]);
   const [pending, setPending] = useState([]);
   const [who, setWho] = useState(null);
+  const [users, setUsers] = useState([]);
   const [name, setName] = useState('');
   const [role, setRole] = useState('admin');
   const [msg, setMsg] = useState(null);
@@ -22,6 +24,8 @@ export default function AdminManager({ me }) {
     if (!w.ok || !w.isAdmin) return;
     const l = await callAuth('adminList', {});
     if (l.ok) setAdmins(l.admins || []);
+    const tl = await callAuth('tierList', {});
+    if (tl.ok) setUsers(tl.users || []);
     const p = await callAuth('listPending', {});
     if (p.ok) setPending(p.users || []);
     else setMsg({ type: 'err', text: p.message });
@@ -47,6 +51,20 @@ export default function AdminManager({ me }) {
       const r = await callAuth('adminRemove', { username });
       if (r.ok) { setAdmins(r.admins || []); setMsg({ type: 'ok', text: `已移除 ${username}` }); }
       else setMsg({ type: 'err', text: r.message });
+    } finally { setBusy(false); }
+  };
+
+  const doSetTier = async (username, newTier) => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await callAuth('tierSet', { username, tier: newTier });
+      if (r.ok) {
+        setUsers((list) => list.map((u) => (u.username === username ? { ...u, tier: newTier } : u)));
+        setMsg({ type: 'ok', text: `${username} 已设为 ${newTier}` });
+      } else {
+        setMsg({ type: 'err', text: r.message });
+      }
     } finally { setBusy(false); }
   };
 
@@ -118,6 +136,46 @@ export default function AdminManager({ me }) {
             </li>
           ))}
         </ul>
+
+        <h3 className="section-title">用户等级（{users.length}）</h3>
+        {users.length === 0 ? (
+          <p className="muted small">加载中…</p>
+        ) : (
+          <div className="tier-table">
+            <div className="tier-row tier-header">
+              <span>用户名</span>
+              <span>学号</span>
+              <span>等级</span>
+              <span>操作</span>
+            </div>
+            {users.map((u) => (
+              <div key={u.username} className="tier-row">
+                <span className="tier-name">{u.username}</span>
+                <span className="muted small">{u.studentId}</span>
+                <span><TierBadge tier={u.tier} short /></span>
+                <span>
+                  {who?.isSuper && u.username !== me ? (
+                    <select
+                      className="tier-select"
+                      value={u.tier}
+                      onChange={(e) => doSetTier(u.username, e.target.value)}
+                      disabled={busy}
+                    >
+                      <option value="super">超级管理员</option>
+                      <option value="admin">管理员</option>
+                      <option value="gold">黄金用户</option>
+                      <option value="silver">白银用户</option>
+                      <option value="bronze">青铜用户</option>
+                      <option value="brown">棕名</option>
+                    </select>
+                  ) : (
+                    <span className="muted small">—</span>
+                  )}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
 
         <h3 className="section-title">待审核注册（{pending.length}）</h3>
         {pending.length === 0 ? (

@@ -309,3 +309,169 @@ a.game-card:hover { transform: translateY(-4px); border-color: #8b5cf6; box-shad
 .cg-entry-body p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
 .cg-entry-go { font-size: 13px; color: #a78bfa; white-space: nowrap; flex-shrink: 0; }
 .cg-entry.browse .cg-entry-go { color: #86efac; }
+
+/* ============================================================
+   全局表单控件兜底样式
+   浏览器默认的灰白 input / select / button 在暗色主题里非常突兀，
+   这里统一成暗色控件。各组件自己的规则优先级更高，不会被覆盖。
+   ============================================================ */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+select,
+textarea {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 8px;
+  color: #e2e8f0;
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 10px;
+  outline: none;
+  transition: border-color .14s ease, box-shadow .14s ease;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):focus,
+select:focus,
+textarea:focus {
+  border-color: #8b5cf6;
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.22);
+}
+
+input::placeholder,
+textarea::placeholder { color: #64748b; }
+
+/* 下拉框：去掉系统箭头，换成自绘的 */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 30px;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' stroke='%2394a3b8' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  cursor: pointer;
+}
+
+select option {
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+/* 禁用态：保持暗色，只用透明度区分，不要变成系统灰 */
+input:disabled,
+select:disabled,
+textarea:disabled,
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: none;
+}
+
+/* 所有 button 至少有暗色底，避免出现系统灰按钮 */
+button:not([class]) {
+  background: rgba(30, 41, 59, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 8px;
+  color: #e2e8f0;
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 14px;
+  cursor: pointer;
+}
+
+button:not([class]):hover:not(:disabled) { border-color: #8b5cf6; }
+
+/* 数字输入框的上下箭头（部分浏览器） */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+input[type="number"] { -moz-appearance: textfield; }
+/* ============================================================
+   .btn-small / .btn-primary / .btn-secondary 兜底定义
+   主页里这两个类被用了 31 次但从未定义过，
+   导致它们退化成浏览器默认灰按钮。这里补上。
+   ============================================================ */
+.btn-small {
+  background: rgba(30, 41, 59, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 8px;
+  color: #e2e8f0;
+  font: inherit;
+  font-size: 12.5px;
+  padding: 5px 12px;
+  cursor: pointer;
+  transition: border-color .14s ease, background .14s ease;
+  white-space: nowrap;
+}
+.btn-small:hover:not(:disabled) {
+  border-color: #8b5cf6;
+  background: rgba(139, 92, 246, 0.16);
+}
+.btn-small:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.btn-primary {
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px 16px;
+  cursor: pointer;
+  transition: filter .14s ease, transform .14s ease;
+  white-space: nowrap;
+}
+.btn-primary:hover:not(:disabled) { filter: brightness(1.12); transform: translateY(-1px); }
+.btn-primary:disabled { opacity: 0.45; cursor: not-allowed; filter: grayscale(0.5); }
+
+.btn-small.danger {
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.45);
+}
+.btn-small.danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.7);
+}
+/* ---------- 等级徽章 ---------- */
+.tier-badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid;
+  line-height: 1.6;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.tier-badge.sm { padding: 0 6px; font-size: 10px; }
+
+/* ---------- 锁住的功能卡片 ---------- */
+.game-card.locked {
+  opacity: 0.55;
+  cursor: not-allowed;
+  filter: grayscale(0.7);
+  position: relative;
+}
+.game-card.locked:hover { transform: none; box-shadow: none; }
+.game-card.locked .gc-go { color: #94a3b8; }
+
+/* ---------- 用户等级表格 ---------- */
+.tier-table { display: flex; flex-direction: column; gap: 4px; max-height: 340px; overflow-y: auto; }
+.tier-row {
+  display: grid; grid-template-columns: 1.4fr 0.8fr 0.9fr 1.2fr;
+  gap: 10px; align-items: center;
+  background: rgba(15, 23, 42, 0.6); border-radius: 8px;
+  padding: 7px 12px; font-size: 13px;
+}
+.tier-row.tier-header {
+  background: transparent; color: #94a3b8; font-size: 11.5px;
+  padding: 4px 12px; font-weight: 600;
+}
+.tier-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tier-select {
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 6px; color: #e2e8f0;
+  font: inherit; font-size: 12px; padding: 3px 8px;
+  cursor: pointer; width: 100%;
+}
+.tier-select:hover:not(:disabled) { border-color: #8b5cf6; }

@@ -4,7 +4,14 @@
   "functions": [
     {
       "name": "auth",
-      "timeout": 10,
+      "timeout": 900,
+      "runtime": "Nodejs18.15",
+      "handler": "index.main",
+      "installDependency": true
+    },
+    {
+      "name": "ai",
+      "timeout": 900,
       "runtime": "Nodejs18.15",
       "handler": "index.main",
       "installDependency": true

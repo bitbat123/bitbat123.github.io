@@ -47,4 +47,14 @@ export const GAMES = [
     href: '/class-sim/metro/',
     multiplayer: false,
   },
+  {
+    id: 'ai',
+    name: 'AI 对话',
+    icon: '🤖',
+    tagline: '20 个模型可选，按点数计费。白银用户及以上可用。',
+    tags: ['AI', '对话'],
+    href: '/class-sim/ai/',
+    multiplayer: false,
+    minTier: 'silver',
+  },
 ];
