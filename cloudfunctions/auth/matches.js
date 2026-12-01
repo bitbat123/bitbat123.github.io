@@ -188,6 +188,65 @@ const matches = {
     const res = await run(`SELECT ${SELECT} FROM social.matches ${where} ORDER BY updated_at DESC LIMIT 30`);
     return rows(res).map(toMatch);
   },
+
+  /**
+   * 取双方代码，用于客户端本地跑对局。
+   * 只有进入 playing / finished 之后才允许取，防止偷看对手代码。
+   */
+  async getWithCodes(code, username) {
+    checkCode(code);
+    checkUsername(username);
+    const res = await run(
+      `SELECT ${SELECT}, p1_code, p2_code FROM social.matches WHERE code = ${lit(code)} LIMIT 1`,
+    );
+    const r = rows(res)[0];
+    if (!r) throw new Error('对战不存在');
+    const m = toMatch(r);
+    if (m.p1 !== username && m.p2 !== username) throw new Error('你不在这个对战中');
+    if (m.status === 'coding' || m.status === 'ready') {
+      throw new Error('双方都点「准备」之后才能开始对局');
+    }
+    return {
+      ...m,
+      p1Code: r.p1_code || '',
+      p2Code: r.p2_code || '',
+      // 谁执哪一方（p1 是房主）
+      mySeat: m.p1 === username ? 'p1' : 'p2',
+    };
+  },
+
+  /** 退出 / 取消对战：房主退出就整个删掉，客方退出只清空 p2 */
+  async leave(code, username) {
+    checkCode(code);
+    checkUsername(username);
+    const m = await matches.get(code);
+    if (!m) return true;
+    if (m.status === 'playing') throw new Error('对局进行中，不能退出');
+    if (m.p1 === username) {
+      await run(`DELETE FROM social.matches WHERE code = ${lit(code)}`);
+      return true;
+    }
+    if (m.p2 === username) {
+      await run(
+        `UPDATE social.matches
+            SET p2 = '', p2_code = '', p2_ready = false, status = 'coding', updated_at = now()
+          WHERE code = ${lit(code)}`,
+      );
+      return true;
+    }
+    return true;
+  },
+
+  /** 我参与的所有未结束对战（用于「回到房间」提示） */
+  async mine(username) {
+    checkUsername(username);
+    const res = await run(
+      `SELECT ${SELECT} FROM social.matches
+        WHERE (p1 = ${lit(username)} OR p2 = ${lit(username)}) AND status <> 'finished'
+        ORDER BY updated_at DESC LIMIT 10`,
+    );
+    return rows(res).map(toMatch);
+  },
 };
 
 module.exports = { matches, toMatch, SELECT, run, rows };

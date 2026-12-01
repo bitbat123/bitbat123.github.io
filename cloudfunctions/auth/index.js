@@ -229,6 +229,26 @@ async function dispatchSocial(event, secret) {
       }
     }
 
+    case 'matchRound': {
+      try {
+        const m = await matches.getWithCodes(String(event.code || '').toUpperCase(), me);
+        return { ok: true, match: m };
+      } catch (e) {
+        return { ok: false, message: e.message };
+      }
+    }
+    case 'matchLeave': {
+      try {
+        await matches.leave(String(event.code || '').toUpperCase(), me);
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, message: e.message };
+      }
+    }
+    case 'matchMine': {
+      return { ok: true, matches: await matches.mine(me) };
+    }
+
     // ---- 反馈 ----
     case 'feedbackAdd': {
       try {
@@ -659,7 +679,7 @@ exports.main = async (event = {}) => {
       'roomCreate', 'roomList', 'roomJoin', 'roomApprove', 'roomLeave', 'roomMembers',
       'chatSend', 'chatFetch', 'chatFile',
       'matchCreate', 'matchJoin', 'matchState', 'matchList', 'matchCode',
-      'matchReady', 'matchAdvance', 'matchFinish',
+      'matchReady', 'matchAdvance', 'matchFinish', 'matchRound', 'matchLeave', 'matchMine',
       'feedbackAdd', 'feedbackMy', 'feedbackList', 'feedbackReview',
       'adminWhoAmI', 'adminList', 'adminAdd', 'adminRemove', 'adminSetRole',
       'gameList', 'gameMine', 'gamePending', 'gameGet', 'gameSave', 'gameDelete', 'gameReview',
