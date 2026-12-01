@@ -19,14 +19,22 @@
     st.id = 'dsh-feedback-style';
     st.textContent = `
       #dsh-feedback-btn {
-        position: fixed; left: 18px; bottom: 18px; z-index: 2147483000;
-        display: flex; align-items: center; gap: 7px;
-        padding: 10px 15px; border-radius: 999px; border: none; cursor: pointer;
+        position: fixed; left: 22px; bottom: 22px; z-index: 2147483000;
+        display: flex; align-items: center; gap: 8px;
+        padding: 13px 20px; border-radius: 999px; border: none; cursor: pointer;
         background: linear-gradient(135deg, #f59e0b, #ec4899); color: #fff;
-        font: 600 14px/1 'Segoe UI','Microsoft YaHei',system-ui,sans-serif;
-        box-shadow: 0 6px 20px rgba(245,158,11,.45); transition: transform .15s ease;
+        font: 700 15px/1 'Segoe UI','Microsoft YaHei',system-ui,sans-serif;
+        box-shadow: 0 8px 26px rgba(245,158,11,.55), 0 0 0 1px rgba(255,255,255,.12) inset;
+        transition: transform .15s ease, box-shadow .15s ease; letter-spacing: .3px;
       }
-      #dsh-feedback-btn:hover { transform: translateY(-2px); }
+      #dsh-feedback-btn:hover { transform: translateY(-3px); box-shadow: 0 12px 34px rgba(236,72,153,.7); }
+      #dsh-feedback-btn .dsh-fb-label { display: inline-block; }
+      /* 首次访问：轻微脉冲 3 次后停止，提醒这里有东西 */
+      #dsh-feedback-btn.dsh-first-visit { animation: dshFbPulse 2.2s ease-in-out 3; }
+      @keyframes dshFbPulse {
+        0%, 100% { box-shadow: 0 8px 26px rgba(245,158,11,.55); }
+        50% { box-shadow: 0 10px 34px rgba(236,72,153,.95); transform: translateY(-3px); }
+      }
       #dsh-feedback-panel {
         position: fixed; left: 18px; bottom: 18px; z-index: 2147483001;
         width: min(380px, calc(100vw - 36px)); max-height: min(560px, calc(100vh - 36px));
@@ -59,9 +67,13 @@
       el = document.createElement('button');
       el.id = FAB_ID;
       el.type = 'button';
-      el.innerHTML = '<span>📮</span><span>反馈</span>';
+      el.innerHTML = '<span style="font-size:18px">📮</span><span class="dsh-fb-label">反馈</span>';
       el.title = '反馈与建议';
       el.addEventListener('click', () => { open ? closePanel() : showPanel(); });
+      // 首次访问给个脉冲提示，提交过就不再打扰
+      try {
+        if (!localStorage.getItem('dshFeedbackSent')) el.classList.add('dsh-first-visit');
+      } catch (e) { /* 忽略 */ }
       document.body.appendChild(el);
     }
     return el;
@@ -144,6 +156,8 @@
         });
         msgEl.hidden = false;
         if (r && r.ok) {
+          try { localStorage.setItem('dshFeedbackSent', '1'); } catch (e) { /* 忽略 */ }
+          document.getElementById('dsh-feedback-btn')?.classList.remove('dsh-first-visit');
           msgEl.className = 'fb-msg';
           msgEl.textContent = '✅ 感谢反馈！已收到。';
           ta.value = '';

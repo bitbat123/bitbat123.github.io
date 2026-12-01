@@ -45,57 +45,82 @@ function rows(res) {
 }
 
 // ---------------- 管理员 ----------------
+// 真相来源是 auth_private.users.tier（'super' / 'admin'）。
+// social.admins 只保留「谁什么时候授予了谁」的历史，不再作为权限判断依据。
 const admins = {
   /** 返回该用户的角色：'super' | 'admin' | null */
   async roleOf(username) {
     if (!username || !USERNAME_RE.test(username)) return null;
-    const res = await run(`SELECT role FROM social.admins WHERE username = ${lit(username)} LIMIT 1`);
+    const res = await run(`SELECT tier FROM auth_private.users WHERE username = ${lit(username)} LIMIT 1`);
     const r = rows(res)[0];
-    return r ? r.role : null;
+    if (!r) return null;
+    const t = r.tier || 'bronze';
+    return t === 'super' ? 'super' : (t === 'admin' ? 'admin' : null);
   },
 
   async list() {
     const res = await run(
-      `SELECT username, role, granted_by, extract(epoch from created_at) * 1000 AS ms
-         FROM social.admins ORDER BY role DESC, created_at`,
+      `SELECT u.username, u.tier,
+              a.granted_by,
+              extract(epoch from COALESCE(a.created_at, now())) * 1000 AS ms
+         FROM auth_private.users u
+         LEFT JOIN social.admins a ON a.username = u.username
+        WHERE u.status = 'approved' AND u.tier IN ('super', 'admin')
+        ORDER BY CASE u.tier WHEN 'super' THEN 0 ELSE 1 END, u.username`,
     );
     return rows(res).map((r) => ({
       username: r.username,
-      role: r.role,
+      role: r.tier,
       grantedBy: r.granted_by || '',
       createdAt: Number(r.ms),
     }));
   },
 
+  /** 授予管理员：写 users.tier，同时留一条历史记录 */
   async add(username, role, grantedBy) {
     checkUsername(username);
     if (!ROLE_SET.has(role)) throw new Error('非法角色');
-    const exist = await run(`SELECT username FROM social.admins WHERE username = ${lit(username)} LIMIT 1`);
-    if (rows(exist).length) throw new Error('该用户已经是管理员');
-    await run(
-      `INSERT INTO social.admins (username, role, granted_by) VALUES (${lit(username)}, ${lit(role)}, ${lit(grantedBy)})`,
-    );
+    const exist = await run(`SELECT tier FROM auth_private.users WHERE username = ${lit(username)} LIMIT 1`);
+    const r = rows(exist)[0];
+    if (!r) throw new Error('用户不存在');
+    if (r.tier === 'super' || r.tier === 'admin') throw new Error('该用户已经是管理员');
+    await run(`UPDATE auth_private.users SET tier = ${lit(role)} WHERE username = ${lit(username)}`);
+    // 历史记录（如果已存在就不重复插）
+    const has = await run(`SELECT username FROM social.admins WHERE username = ${lit(username)} LIMIT 1`);
+    if (!rows(has).length) {
+      await run(
+        `INSERT INTO social.admins (username, role, granted_by) VALUES (${lit(username)}, ${lit(role)}, ${lit(grantedBy)})`,
+      );
+    }
     return admins.list();
   },
 
+  /** 撤销管理员：降回 bronze（不删用户） */
   async remove(username) {
     checkUsername(username);
-    const exist = await run(`SELECT role FROM social.admins WHERE username = ${lit(username)} LIMIT 1`);
-    const r = rows(exist)[0];
-    if (!r) throw new Error('该用户不是管理员');
-    if (r.role === 'super') throw new Error('不能删除超级管理员');
-    await run(`DELETE FROM social.admins WHERE username = ${lit(username)}`);
+    const cur = await admins.roleOf(username);
+    if (!cur) throw new Error('该用户不是管理员');
+    if (cur === 'super') throw new Error('不能删除超级管理员');
+    await run(`UPDATE auth_private.users SET tier = 'bronze' WHERE username = ${lit(username)}`);
     return admins.list();
   },
 
+  /** 改角色：super <-> admin */
   async setRole(username, role) {
     checkUsername(username);
     if (!ROLE_SET.has(role)) throw new Error('非法角色');
-    const exist = await run(`SELECT role FROM social.admins WHERE username = ${lit(username)} LIMIT 1`);
-    const r = rows(exist)[0];
-    if (!r) throw new Error('该用户不是管理员');
-    if (r.role === 'super' && role !== 'super') throw new Error('不能降级超级管理员');
-    await run(`UPDATE social.admins SET role = ${lit(role)} WHERE username = ${lit(username)}`);
+    const cur = await admins.roleOf(username);
+    if (!cur) throw new Error('该用户不是管理员');
+    await run(`UPDATE auth_private.users SET tier = ${lit(role)} WHERE username = ${lit(username)}`);
+    // 同步历史表
+    const has = await run(`SELECT username FROM social.admins WHERE username = ${lit(username)} LIMIT 1`);
+    if (rows(has).length) {
+      await run(`UPDATE social.admins SET role = ${lit(role)} WHERE username = ${lit(username)}`);
+    } else {
+      await run(
+        `INSERT INTO social.admins (username, role, granted_by) VALUES (${lit(username)}, ${lit(role)}, 'system')`,
+      );
+    }
     return admins.list();
   },
 };

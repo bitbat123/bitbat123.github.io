@@ -94,7 +94,7 @@ async function pushHistory(username, role, content, model) {
 }
 
 /** 调模型 */
-async function callModel({ model, effort, messages, maxTokens = 4000 }) {
+async function callModel({ model, effort, messages, maxTokens = 64000 }) {
   const base = (process.env.AI_BASE_URL || '').replace(/\/+$/, '');
   if (!base) throw new Error('未配置 AI_BASE_URL');
   const key = process.env.AI_API_KEY || '';
@@ -241,7 +241,8 @@ exports.main = async (event = {}) => {
         model: modelName,
         effort,
         messages,
-        maxTokens: Math.min(8000, Math.max(200, Number(event.maxTokens) || 4000)),
+        // 默认 64000：够生成完整小游戏。模型实际用多少由它自己决定，不会浪费。
+        maxTokens: Math.min(64000, Math.max(200, Number(event.maxTokens) || 64000)),
       });
     } catch (e) {
       // 超时/网络失败：不存历史，让前端退点

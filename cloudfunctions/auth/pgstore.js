@@ -117,6 +117,25 @@ const store = {
     );
     return (res.AffectedRows || 0) > 0;
   },
+
+  /** 改学号（仅超管调用；先确认用户存在，再查重） */
+  async setStudentId(username, studentId) {
+    checkUsername(username);
+    const sid = String(studentId || '').trim();
+    if (!/^\d{1,4}$/.test(sid)) throw new Error('学号只能是 1–4 位数字');
+    const exist = await run(
+      `SELECT username FROM auth_private.users WHERE username = ${lit(username)} LIMIT 1`,
+    );
+    if (!parseRows(exist).length) throw new Error('用户不存在');
+    const dup = await run(
+      `SELECT username FROM auth_private.users WHERE student_id = ${lit(sid)} AND username <> ${lit(username)} LIMIT 1`,
+    );
+    if (parseRows(dup).length) throw new Error(`学号 ${sid} 已被其他用户占用`);
+    const res = await run(
+      `UPDATE auth_private.users SET student_id = ${lit(sid)} WHERE username = ${lit(username)}`,
+    );
+    return (res.AffectedRows || 0) > 0;
+  },
 };
 
 module.exports = { store };

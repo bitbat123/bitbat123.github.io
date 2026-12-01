@@ -6,6 +6,7 @@ const { rooms, chat } = require('./social.js');
 const { matches } = require('./matches.js');
 const { admins, feedback } = require('./feedback.js');
 const { games } = require('./customGames.js');
+const { friends, groups } = require('./friends.js');
 const { tiers, aiQuota, publishQuota, TIER_LABEL, isAdminTier, isSuperTier } = require('./tiers.js');
 const { publicList: aiModelList, get: aiModelGet } = require('./models.js');
 
@@ -21,7 +22,16 @@ function sessionUser(event, secret) {
   }
 }
 
+/** 把 action 分发到具体实现；任何未捕获异常都转成友好提示，不再抛「服务器错误」 */
 async function handleSocial(event, secret) {
+  try {
+    return await dispatchSocial(event, secret);
+  } catch (e) {
+    return { ok: false, message: '操作失败：' + (e && e.message ? e.message : '未知错误') };
+  }
+}
+
+async function dispatchSocial(event, secret) {
   const { action } = event;
   const me = sessionUser(event, secret);
   if (!me) return { ok: false, message: '请先登录' };
@@ -100,11 +110,22 @@ async function handleSocial(event, secret) {
       if (body.length > 20000) return { ok: false, message: '消息过长（最多 20000 字）' };
       if (attachments.length > 6) return { ok: false, message: '一条消息最多 6 个文件' };
       const to = event.to ? String(event.to) : '';
+      const groupId = event.groupId ? Number(event.groupId) : 0;
       let channel = 'public';
-      if (to) {
+
+      if (groupId) {
+        // 群聊：必须是群成员
+        const g = await groups.get(groupId);
+        if (!g) return { ok: false, message: '群不存在' };
+        if (!g.members.includes(me)) return { ok: false, message: '你不在这个群里' };
+        channel = groups.channelOf(groupId);
+      } else if (to) {
         if (to === me) return { ok: false, message: '不能给自己发私聊' };
         const exists = await store.findUser(to);
         if (!exists) return { ok: false, message: '对方不存在' };
+        // 只有好友之间能私聊
+        const isFriend = await friends.areFriends(me, to);
+        if (!isFriend) return { ok: false, message: '你们还不是好友，先去加好友' };
         channel = chat.dmChannel(me, to);
       }
       try {
@@ -124,7 +145,19 @@ async function handleSocial(event, secret) {
     }
     case 'chatFetch': {
       const to = event.to ? String(event.to) : '';
-      const channel = to ? chat.dmChannel(me, to) : 'public';
+      const groupId = event.groupId ? Number(event.groupId) : 0;
+      let channel = 'public';
+      if (groupId) {
+        const g = await groups.get(groupId);
+        if (!g) return { ok: false, message: '群不存在' };
+        if (!g.members.includes(me)) return { ok: false, message: '你不在这个群里' };
+        channel = groups.channelOf(groupId);
+      } else if (to) {
+        // 不是好友就看不到私聊内容
+        const isFriend = await friends.areFriends(me, to);
+        if (!isFriend) return { ok: false, message: '你们还不是好友' };
+        channel = chat.dmChannel(me, to);
+      }
       const messages = await chat.since(channel, event.after || 0, event.limit || 100);
       return { ok: true, channel, messages };
     }
@@ -215,8 +248,18 @@ async function handleSocial(event, secret) {
     }
     // ---- 管理员：审核权限 ----
     case 'adminWhoAmI': {
-      const role = await admins.roleOf(me);
-      return { ok: true, username: me, role: role || null, isAdmin: !!role, isSuper: role === 'super' };
+      // 以 users.tier 为唯一真相（social.admins 只留作历史记录）
+      const tier = await tiers.of(me);
+      const isSuper = tier === 'super';
+      const isAdmin = isSuper || tier === 'admin';
+      return {
+        ok: true,
+        username: me,
+        role: isSuper ? 'super' : (isAdmin ? 'admin' : null),
+        tier: tier || 'bronze',
+        isAdmin,
+        isSuper,
+      };
     }
     case 'feedbackList': {
       if (!(await admins.roleOf(me))) return { ok: false, message: '需要管理员权限' };
@@ -360,6 +403,113 @@ async function handleSocial(event, secret) {
       } catch (e) {
         return { ok: false, message: e.message };
       }
+    }
+
+    // ---- 用户管理（仅超管） ----
+    case 'userDelete': {
+      const myTier = await tiers.of(me);
+      if (!isSuperTier(myTier)) return { ok: false, message: '需要超级管理员权限' };
+      const target = String(event.username || '');
+      if (target === me) return { ok: false, message: '不能删除自己' };
+      const tTier = await tiers.of(target);
+      if (tTier === 'super') return { ok: false, message: '不能删除超级管理员' };
+      if (!tTier) return { ok: false, message: '用户不存在' };
+      try {
+        const existed = await store.deleteUser(target);
+        if (!existed) return { ok: false, message: '用户不存在' };
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, message: e.message };
+      }
+    }
+    case 'userSetStudentId': {
+      const myTier = await tiers.of(me);
+      if (!isSuperTier(myTier)) return { ok: false, message: '需要超级管理员权限' };
+      try {
+        const target = String(event.username || '');
+        const sid = String(event.studentId || '').trim().slice(0, 20);
+        if (!sid) return { ok: false, message: '学号不能为空' };
+        await store.setStudentId(target, sid);
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, message: e.message };
+      }
+    }
+
+    // ---- 好友 ----
+    case 'friendRequest': {
+      try {
+        const r = await friends.request(me, String(event.username || ''));
+        return { ok: true, ...r };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'friendAccept': {
+      try {
+        await friends.accept(me, String(event.username || ''));
+        return { ok: true, friends: await friends.list(me) };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'friendReject': {
+      try {
+        await friends.reject(me, String(event.username || ''));
+        return { ok: true };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'friendRemove': {
+      try {
+        await friends.remove(me, String(event.username || ''));
+        return { ok: true, friends: await friends.list(me) };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'friendList': {
+      return {
+        ok: true,
+        friends: await friends.list(me),
+        visible: await friends.listVisible(me),   // 侧边栏实际显示的人（含管理员）
+        incoming: await friends.incoming(me),
+        outgoing: await friends.outgoing(me),
+      };
+    }
+
+    // ---- 群聊 ----
+    case 'groupCreate': {
+      try {
+        const g = await groups.create(me, event.name, Array.isArray(event.members) ? event.members : []);
+        return { ok: true, group: g };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'groupList': {
+      return { ok: true, groups: await groups.mine(me) };
+    }
+    case 'groupGet': {
+      const g = await groups.get(Number(event.groupId) || 0);
+      if (!g) return { ok: false, message: '群不存在' };
+      if (!g.members.includes(me)) return { ok: false, message: '你不在这个群里' };
+      return { ok: true, group: g };
+    }
+    case 'groupAdd': {
+      try {
+        const g = await groups.addMember(Number(event.groupId) || 0, me, String(event.username || ''));
+        return { ok: true, group: g };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'groupKick': {
+      try {
+        const g = await groups.kick(Number(event.groupId) || 0, me, String(event.username || ''));
+        return { ok: true, group: g };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'groupLeave': {
+      try {
+        await groups.leave(Number(event.groupId) || 0, me);
+        return { ok: true };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'groupDissolve': {
+      try {
+        await groups.dissolve(Number(event.groupId) || 0, me);
+        return { ok: true };
+      } catch (e) { return { ok: false, message: e.message }; }
     }
 
     // ---- 用户等级 ----
@@ -513,6 +663,9 @@ exports.main = async (event = {}) => {
       'feedbackAdd', 'feedbackMy', 'feedbackList', 'feedbackReview',
       'adminWhoAmI', 'adminList', 'adminAdd', 'adminRemove', 'adminSetRole',
       'gameList', 'gameMine', 'gamePending', 'gameGet', 'gameSave', 'gameDelete', 'gameReview',
+      'userDelete', 'userSetStudentId',
+      'friendRequest', 'friendAccept', 'friendReject', 'friendRemove', 'friendList',
+      'groupCreate', 'groupList', 'groupGet', 'groupAdd', 'groupKick', 'groupLeave', 'groupDissolve',
       'tierGet', 'tierList', 'tierSet',
       'aiModels', 'aiDeduct', 'aiRefund', 'aiHistory', 'aiClear', 'aiPing',
     ]);

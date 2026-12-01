@@ -4,12 +4,9 @@ import AuthPanel from './components/AuthPanel.jsx';
 import AdminPanel from './components/AdminPanel.jsx';
 import MemberList from './components/MemberList.jsx';
 import DeleteAccountDialog from './components/DeleteAccountDialog.jsx';
-import RoomLobby from './components/RoomLobby.jsx';
-import RoomView from './components/RoomView.jsx';
 import ChatSidebar from './components/ChatSidebar.jsx';
 import FeedbackPanel from './components/FeedbackPanel.jsx';
 import AdminManager from './components/AdminManager.jsx';
-import PollingMatch from './components/PollingMatch.jsx';
 import CustomGamesSection from './components/CustomGamesSection.jsx';
 import TierBadge, { TIER_RANK, TIER_LABEL } from './components/TierBadge.jsx';
 import { callAuth, getToken, clearToken } from './cloud.js';
@@ -28,7 +25,6 @@ export default function App() {
   const [guest, setGuest] = useState(false);   // 是否选择了免登录游玩
   const [checking, setChecking] = useState(true);
   const [showDelete, setShowDelete] = useState(false);
-  const [room, setRoom] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [tier, setTier] = useState('bronze');
 
@@ -110,13 +106,6 @@ export default function App() {
       )}
 
       {user && isAdmin && <AdminManager me={user.username} />}
-
-      {user && <RoomLobby me={user.username} onEnter={(r) => setRoom(r)} />}
-      {user && <PollingMatch game="bomb" me={user.username} />}
-
-      {user && room && (
-        <RoomView room={room} me={user.username} onLeave={() => setRoom(null)} />
-      )}
 
       <CustomGamesSection isAdmin={isAdmin} />
 

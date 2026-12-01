@@ -68,6 +68,43 @@ export default function AdminManager({ me }) {
     } finally { setBusy(false); }
   };
 
+  const editSid = async (u) => {
+    const v = window.prompt(`把 ${u.username} 的学号改成：`, u.studentId || '');
+    if (v == null) return;
+    const sid = String(v).trim();
+    if (!sid) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await callAuth('userSetStudentId', { username: u.username, studentId: sid });
+      if (r.ok) {
+        setUsers((list) => list.map((x) => (x.username === u.username ? { ...x, studentId: sid } : x)));
+        setMsg({ type: 'ok', text: `${u.username} 的学号已改为 ${sid}` });
+      } else {
+        setMsg({ type: 'err', text: r.message });
+      }
+    } finally { setBusy(false); }
+  };
+
+  const removeUser = async (u) => {
+    const ok = window.confirm(
+      `确定要删除用户「${u.username}」（学号 ${u.studentId}）吗？\n\n` +
+      '这会永久删除该账号，无法恢复。他发过的聊天记录和游戏会保留。',
+    );
+    if (!ok) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await callAuth('userDelete', { username: u.username });
+      if (r.ok) {
+        setUsers((list) => list.filter((x) => x.username !== u.username));
+        setMsg({ type: 'ok', text: 已删除  });
+      } else {
+        setMsg({ type: 'err', text: r.message });
+      }
+    } finally { setBusy(false); }
+  };
+
   const doSetRole = async (username, newRole) => {
     setBusy(true);
     setMsg(null);
@@ -170,6 +207,12 @@ export default function AdminManager({ me }) {
                     </select>
                   ) : (
                     <span className="muted small">—</span>
+                  )}
+                  {who?.isSuper && u.username !== me && u.tier !== 'super' && (
+                    <span className="tier-extra">
+                      <button className="btn-mini" onClick={() => editSid(u)} disabled={busy}>学号</button>
+                      <button className="btn-reject" onClick={() => removeUser(u)} disabled={busy}>删除</button>
+                    </span>
                   )}
                 </span>
               </div>

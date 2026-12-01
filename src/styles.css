@@ -475,3 +475,11 @@ input[type="number"] { -moz-appearance: textfield; }
   cursor: pointer; width: 100%;
 }
 .tier-select:hover:not(:disabled) { border-color: #8b5cf6; }
+
+/* 用户等级表格里的额外操作按钮 */
+.tier-extra {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 6px;
+}
+.tier-row { grid-template-columns: 1.4fr 0.7fr 0.9fr 1.4fr; }
