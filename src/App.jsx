@@ -9,7 +9,7 @@ import FeedbackPanel from './components/FeedbackPanel.jsx';
 import AdminManager from './components/AdminManager.jsx';
 import CustomGamesSection from './components/CustomGamesSection.jsx';
 import TierBadge, { TIER_RANK, TIER_LABEL } from './components/TierBadge.jsx';
-import { callAuth, getToken, clearToken } from './cloud.js';
+import { callAuth, getToken, clearToken, saveUser } from './cloud.js';
 
 // 管理员用户名（与云函数中的常量保持一致）
 const ADMIN_USERNAME = 'bitbat';
@@ -33,7 +33,7 @@ export default function App() {
     const token = getToken();
     if (!token) { setChecking(false); return; }
     callAuth('session', { token })
-      .then((r) => { if (r.ok) setUser({ username: r.username }); else clearToken(); })
+      .then((r) => { if (r.ok) { setUser({ username: r.username }); saveUser(r.username); } else clearToken(); })
       .catch(() => clearToken())
       .finally(() => setChecking(false));
   }, []);
@@ -49,7 +49,7 @@ export default function App() {
       .catch(() => {});
   }, [user]);
 
-  const logout = () => { clearToken(); setUser(null); setGuest(false); setIsAdmin(false); };
+  const logout = () => { clearToken(); saveUser(''); setUser(null); setGuest(false); setIsAdmin(false); };
 
   if (checking) {
     return <div className="home"><p className="muted center">加载中…</p></div>;

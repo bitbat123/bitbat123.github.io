@@ -68,16 +68,17 @@ function toMatch(r) {
     result: r.result || '',
     turns: Number(r.turns || 0),
     mapOrder: (r.map_order || '').split(',').filter(Boolean).map(Number),
+    p1Black: r.p1_black === true || r.p1_black === 't' || r.p1_black === 'true',
     updatedAt: r.updated_ms ? Number(r.updated_ms) : Date.now(),
   };
 }
 
-const SELECT = `id, code, game, seed, status, p1, p2, p1_ready, p2_ready, result, turns, map_order,
+const SELECT = `id, code, game, seed, status, p1, p2, p1_ready, p2_ready, result, turns, map_order, p1_black,
                 extract(epoch from updated_at) * 1000 AS updated_ms`;
 
 const matches = {
   /** 创建/加入：只有两人，房主先创建，第二个人 join 后自动进入准备阶段 */
-  async create({ code, game, owner, seed, mapOrder }) {
+  async create({ code, game, owner, seed, mapOrder, p1Black = true }) {
     checkCode(code);
     checkUsername(owner);
     if (!GAMES.has(game)) throw new Error('未知游戏');
@@ -86,8 +87,8 @@ const matches = {
     const order = (mapOrder || []).slice(0, 5).join(',');
     const res = await run(
       `WITH ins AS (
-         INSERT INTO social.matches (code, game, seed, p1, map_order, status)
-         VALUES (${lit(code)}, ${lit(game)}, ${Number(seed) || 1}, ${lit(owner)}, ${litText(order)}, 'coding')
+         INSERT INTO social.matches (code, game, seed, p1, map_order, status, p1_black)
+         VALUES (${lit(code)}, ${lit(game)}, ${Number(seed) || 1}, ${lit(owner)}, ${litText(order)}, 'coding', ${p1Black ? 'true' : 'false'})
          RETURNING ${SELECT}
        ) SELECT * FROM ins`,
     );
@@ -212,6 +213,10 @@ const matches = {
       p2Code: r.p2_code || '',
       // 谁执哪一方（p1 是房主）
       mySeat: m.p1 === username ? 'p1' : 'p2',
+      // 五子棋用：我执什么颜色
+      myColor: ((m.p1 === username) === m.p1Black) ? 'black' : 'white',
+      // 赛车用：我在 car1 还是 car2
+      myCar: m.p1 === username ? 'car1' : 'car2',
     };
   },
 
@@ -237,12 +242,13 @@ const matches = {
     return true;
   },
 
-  /** 我参与的所有未结束对战（用于「回到房间」提示） */
-  async mine(username) {
+  /** 我参与的未结束对战（用于「回到房间」提示）；可按游戏过滤 */
+  async mine(username, game) {
     checkUsername(username);
+    const gameClause = game && GAMES.has(game) ? ` AND game = ${lit(game)}` : '';
     const res = await run(
       `SELECT ${SELECT} FROM social.matches
-        WHERE (p1 = ${lit(username)} OR p2 = ${lit(username)}) AND status <> 'finished'
+        WHERE (p1 = ${lit(username)} OR p2 = ${lit(username)}) AND status <> 'finished'${gameClause}
         ORDER BY updated_at DESC LIMIT 10`,
     );
     return rows(res).map(toMatch);

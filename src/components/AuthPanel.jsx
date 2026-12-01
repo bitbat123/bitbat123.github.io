@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { callAuth, saveToken } from '../cloud.js';
+import { callAuth, saveToken, saveUser } from '../cloud.js';
 
 // 登录 / 注册开关：设为 false 可临时停用登录（控件变灰），只保留游客入口。
 const DISABLE_AUTH = false;
@@ -38,6 +38,7 @@ export default function AuthPanel({ onLogin, onGuest }) {
         const r = await callAuth('login', { username, password });
         if (r.ok) {
           saveToken(r.token);
+          saveUser(r.username);
           onLogin({ username: r.username, studentId: r.studentId });
         } else setMsg({ type: 'err', text: r.message });
       }

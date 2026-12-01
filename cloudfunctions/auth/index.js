@@ -174,6 +174,7 @@ async function dispatchSocial(event, secret) {
           owner: me,
           seed: Number(event.seed) || Math.floor(Math.random() * 1e9),
           mapOrder: event.mapOrder || [0, 1, 2],
+          p1Black: event.p1Black !== false,
         });
         return { ok: true, match: m };
       } catch (e) {
@@ -246,7 +247,7 @@ async function dispatchSocial(event, secret) {
       }
     }
     case 'matchMine': {
-      return { ok: true, matches: await matches.mine(me) };
+      return { ok: true, matches: await matches.mine(me, event.game) };
     }
 
     // ---- 反馈 ----

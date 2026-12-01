@@ -48,3 +48,8 @@ const TOKEN_KEY = 'authToken';
 export const saveToken = (t) => localStorage.setItem(TOKEN_KEY, t);
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
 export const clearToken = () => localStorage.removeItem(TOKEN_KEY);
+
+// 记住当前登录的用户名，供其它页面快速初始化（避免每次都等 session 往返）
+const USER_KEY = 'authUser';
+export const saveUser = (u) => { try { localStorage.setItem(USER_KEY, u || ''); } catch (e) { /* 忽略 */ } };
+export const getUser = () => { try { return localStorage.getItem(USER_KEY) || ''; } catch (e) { return ''; } };
