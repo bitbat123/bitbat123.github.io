@@ -21,8 +21,14 @@ function plainToHtml(text) {
  * - 发送前可选 Markdown / 纯文本
  * - Enter 换行，Ctrl+Enter 发送
  */
-export default function ChatSidebar({ me }) {
-  const [open, setOpen] = useState(false);
+export default function ChatSidebar({ me, open: openProp, onClose }) {
+  // 受控模式：父组件用卡片控制开关
+  const controlled = openProp !== undefined;
+  const [openState, setOpenState] = useState(false);
+  const open = controlled ? openProp : openState;
+  const setOpen = (v) => {
+    if (controlled) { if (!v) onClose?.(); } else setOpenState(v);
+  };
   const [mode, setMode] = useState('public');   // 'public' | 用户名
   const [messages, setMessages] = useState([]);
   const [body, setBody] = useState('');
@@ -109,15 +115,8 @@ export default function ChatSidebar({ me }) {
     }
   };
 
-  if (!open) {
-    return (
-      <button className="chat-fab" onClick={() => { setOpen(true); setUnread(0); }} title="打开聊天室">
-        <span>💬</span>
-        <span className="chat-fab-text">聊天室</span>
-        {unread > 0 && <span className="chat-fab-badge">{unread > 99 ? '99+' : unread}</span>}
-      </button>
-    );
-  }
+  // 未打开时不渲染任何东西（卡片入口由 App 负责）
+  if (!open) return null;
 
   return (
     <aside className="chat-sidebar" aria-label="聊天室">

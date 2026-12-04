@@ -18,8 +18,14 @@ const STATUS_COLOR = { new: '#fbbf24', read: '#94a3b8', done: '#22c55e', rejecte
  * - 管理员可查看全部反馈并标记处理 / 回复
  * 以右下角悬浮按钮打开侧边抽屉。
  */
-export default function FeedbackPanel({ game = 'home', me, isAdmin }) {
-  const [open, setOpen] = useState(false);
+export default function FeedbackPanel({ game = 'home', me, isAdmin, open: openProp, onClose }) {
+  // 受控模式：父组件用卡片控制开关；不传 open 时退化为自己管状态
+  const controlled = openProp !== undefined;
+  const [openState, setOpenState] = useState(false);
+  const open = controlled ? openProp : openState;
+  const setOpen = (v) => {
+    if (controlled) { if (!v) onClose?.(); } else setOpenState(v);
+  };
   const [tab, setTab] = useState('write');   // write | mine | all
   const [body, setBody] = useState('');
   const [contact, setContact] = useState('');
@@ -88,14 +94,8 @@ export default function FeedbackPanel({ game = 'home', me, isAdmin }) {
 
   if (!me) return null;
 
-  if (!open) {
-    return (
-      <button className="feedback-fab" onClick={() => setOpen(true)} title="反馈与建议">
-        <span>📮</span>
-        <span className="feedback-fab-text">反馈</span>
-      </button>
-    );
-  }
+  // 未打开时不渲染任何东西（卡片入口由 App 负责）
+  if (!open) return null;
 
   return (
     <aside className="feedback-drawer" aria-label="反馈">

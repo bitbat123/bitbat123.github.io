@@ -27,6 +27,8 @@ export default function App() {
   const [showDelete, setShowDelete] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [tier, setTier] = useState('bronze');
+  const [showFeedback, setShowFeedback] = useState(false);
+  const [showChat, setShowChat] = useState(false);
 
   // 启动时用本地令牌恢复会话，恢复成功则直接进入游戏列表
   useEffect(() => {
@@ -154,11 +156,48 @@ export default function App() {
             <p>敬请期待新的游戏与工具。</p>
           </div>
         </div>
+
+        {/* 反馈与聊天室：作为卡片放在这里，不再用右下角悬浮按钮 */}
+        {user && (
+          <button className="game-card action-card" onClick={() => setShowFeedback(true)}>
+            <div className="gc-icon">📮</div>
+            <div className="gc-body">
+              <h2>反馈与建议</h2>
+              <p>遇到 bug、想要新功能，写在这里。管理员会看到。</p>
+            </div>
+            <span className="gc-go">写反馈 ›</span>
+          </button>
+        )}
+
+        {user && (
+          <button className="game-card action-card" onClick={() => setShowChat(true)}>
+            <div className="gc-icon">💬</div>
+            <div className="gc-body">
+              <h2>聊天室</h2>
+              <p>公共频道、私聊、群聊都在这里。</p>
+            </div>
+            <span className="gc-go">进入聊天室 ›</span>
+          </button>
+        )}
       </main>
 
-      {user && <FeedbackPanel game="home" me={user.username} isAdmin={isAdmin} />}
+      {user && (
+        <FeedbackPanel
+          game="home"
+          me={user.username}
+          isAdmin={isAdmin}
+          open={showFeedback}
+          onClose={() => setShowFeedback(false)}
+        />
+      )}
 
-      {user && <ChatSidebar me={user.username} />}
+      {user && (
+        <ChatSidebar
+          me={user.username}
+          open={showChat}
+          onClose={() => setShowChat(false)}
+        />
+      )}
 
       <footer className="home-foot">© 中预三班 · 由Bitbat搭建</footer>
     </div>

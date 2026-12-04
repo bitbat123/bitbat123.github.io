@@ -57,4 +57,13 @@ export const GAMES = [
     multiplayer: false,
     minTier: 'silver',
   },
+  {
+    id: 'pathforge',
+    name: 'PathForge 改路塔防',
+    icon: '🗺️',
+    tagline: '自己造迷宫改怪物的路线，把它们赶进塔的射程。塔防 + 迷宫建造 + 实时寻路。',
+    tags: ['塔防', '策略', '即时'],
+    href: '/class-sim/pathforge/',
+    multiplayer: false,
+  },
 ];
