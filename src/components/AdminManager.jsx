@@ -133,7 +133,7 @@ export default function AdminManager({ me }) {
         <div className="admin-head">
           <h2>🛠 管理员</h2>
           <span className="muted small">
-            你：{who.username} · {who.isSuper ? '超级管理员' : '管理员'}
+            你：{who.username} · {who.tier === 'super' ? '超级管理员' : who.tier === 'advanced' ? '高级管理员' : '管理员'}
           </span>
         </div>
 
@@ -146,6 +146,7 @@ export default function AdminManager({ me }) {
               <input value={name} onChange={(e) => setName(e.target.value)} placeholder="用户名（须已注册）" aria-label="新管理员用户名" />
               <select value={role} onChange={(e) => setRole(e.target.value)} aria-label="角色">
                 <option value="admin">管理员</option>
+                <option value="advanced">高级管理员</option>
                 <option value="super">超级管理员</option>
               </select>
               <button className="btn-small" disabled={busy || !name.trim()} onClick={doAdd}>添加</button>
@@ -160,7 +161,7 @@ export default function AdminManager({ me }) {
               <div>
                 <b>{a.username}</b>
                 <span className={`role-tag ${a.role === 'super' ? 'super' : ''}`}>
-                  {a.role === 'super' ? '超级管理员' : '管理员'}
+                  {a.role === 'super' ? '超级管理员' : a.role === 'advanced' ? '高级管理员' : '管理员'}
                 </span>
                 {a.grantedBy && <small className="muted"> 由 {a.grantedBy} 授予</small>}
               </div>
@@ -199,6 +200,7 @@ export default function AdminManager({ me }) {
                       disabled={busy}
                     >
                       <option value="super">超级管理员</option>
+                      <option value="advanced">高级管理员</option>
                       <option value="admin">管理员</option>
                       <option value="gold">黄金用户</option>
                       <option value="silver">白银用户</option>

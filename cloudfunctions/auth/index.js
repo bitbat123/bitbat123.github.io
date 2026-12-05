@@ -271,12 +271,13 @@ async function dispatchSocial(event, secret) {
     case 'adminWhoAmI': {
       // 以 users.tier 为唯一真相（social.admins 只留作历史记录）
       const tier = await tiers.of(me);
-      const isSuper = tier === 'super';
+      // 高级管理员(advanced)与超管权限一致，仅 AI 额度不同（400 点）
+      const isSuper = tier === 'super' || tier === 'advanced';
       const isAdmin = isSuper || tier === 'admin';
       return {
         ok: true,
         username: me,
-        role: isSuper ? 'super' : (isAdmin ? 'admin' : null),
+        role: isSuper ? (tier === 'advanced' ? 'advanced' : 'super') : (isAdmin ? 'admin' : null),
         tier: tier || 'bronze',
         isAdmin,
         isSuper,

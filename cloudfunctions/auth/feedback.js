@@ -15,7 +15,7 @@ const client = new TcbClient({
 });
 
 const USERNAME_RE = /^[A-Za-z0-9_\u4e00-\u9fa5]{2,20}$/;
-const ROLE_SET = new Set(['super', 'admin']);
+const ROLE_SET = new Set(['super', 'advanced', 'admin']);
 const STATUS_SET = new Set(['new', 'read', 'done', 'rejected']);
 const GAMES = new Set(['home', 'class-teacher', 'bomb', 'gomoku', 'racing', 'chat']);
 
@@ -45,17 +45,19 @@ function rows(res) {
 }
 
 // ---------------- 管理员 ----------------
-// 真相来源是 auth_private.users.tier（'super' / 'admin'）。
+// 真相来源是 auth_private.users.tier（'super' / 'advanced' / 'admin'）。
 // social.admins 只保留「谁什么时候授予了谁」的历史，不再作为权限判断依据。
 const admins = {
-  /** 返回该用户的角色：'super' | 'admin' | null */
+  /** 返回该用户的角色：'super' | 'advanced' | 'admin' | null */
   async roleOf(username) {
     if (!username || !USERNAME_RE.test(username)) return null;
     const res = await run(`SELECT tier FROM auth_private.users WHERE username = ${lit(username)} LIMIT 1`);
     const r = rows(res)[0];
     if (!r) return null;
     const t = r.tier || 'bronze';
-    return t === 'super' ? 'super' : (t === 'admin' ? 'admin' : null);
+    if (t === 'super') return 'super';
+    if (t === 'advanced') return 'advanced';
+    return t === 'admin' ? 'admin' : null;
   },
 
   async list() {
@@ -65,8 +67,8 @@ const admins = {
               extract(epoch from COALESCE(a.created_at, now())) * 1000 AS ms
          FROM auth_private.users u
          LEFT JOIN social.admins a ON a.username = u.username
-        WHERE u.status = 'approved' AND u.tier IN ('super', 'admin')
-        ORDER BY CASE u.tier WHEN 'super' THEN 0 ELSE 1 END, u.username`,
+        WHERE u.status = 'approved' AND u.tier IN ('super', 'advanced', 'admin')
+        ORDER BY CASE u.tier WHEN 'super' THEN 0 WHEN 'advanced' THEN 1 ELSE 2 END, u.username`,
     );
     return rows(res).map((r) => ({
       username: r.username,
@@ -83,7 +85,7 @@ const admins = {
     const exist = await run(`SELECT tier FROM auth_private.users WHERE username = ${lit(username)} LIMIT 1`);
     const r = rows(exist)[0];
     if (!r) throw new Error('用户不存在');
-    if (r.tier === 'super' || r.tier === 'admin') throw new Error('该用户已经是管理员');
+    if (r.tier === 'super' || r.tier === 'advanced' || r.tier === 'admin') throw new Error('该用户已经是管理员');
     await run(`UPDATE auth_private.users SET tier = ${lit(role)} WHERE username = ${lit(username)}`);
     // 历史记录（如果已存在就不重复插）
     const has = await run(`SELECT username FROM social.admins WHERE username = ${lit(username)} LIMIT 1`);
@@ -100,7 +102,7 @@ const admins = {
     checkUsername(username);
     const cur = await admins.roleOf(username);
     if (!cur) throw new Error('该用户不是管理员');
-    if (cur === 'super') throw new Error('不能删除超级管理员');
+    if (cur === 'super' || cur === 'advanced') throw new Error('不能删除超级管理员 / 高级管理员');
     await run(`UPDATE auth_private.users SET tier = 'bronze' WHERE username = ${lit(username)}`);
     return admins.list();
   },

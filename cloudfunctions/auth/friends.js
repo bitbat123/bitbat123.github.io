@@ -162,7 +162,7 @@ const friends = {
     const adminFlag = await run(
       `SELECT username FROM auth_private.users
         WHERE username IN (${lit(a)}, ${lit(b)})
-          AND tier IN ('super', 'admin')
+          AND tier IN ('super', 'advanced', 'admin')
           AND status = 'approved'`,
     );
     if (parseRows(adminFlag).length > 0) return true;
@@ -184,14 +184,14 @@ const friends = {
    */
   async listVisible(me) {
     const myTier = await tiersOfUser(me);
-    const isAdmin = myTier === 'super' || myTier === 'admin';
+    const isAdmin = myTier === 'super' || myTier === 'advanced' || myTier === 'admin';
 
     if (isAdmin) {
       const res = await run(
         `SELECT username FROM auth_private.users
           WHERE status = 'approved' AND username <> ${lit(me)}
           ORDER BY
-            CASE tier WHEN 'super' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,
+            CASE tier WHEN 'super' THEN 0 WHEN 'advanced' THEN 1 WHEN 'admin' THEN 2 ELSE 3 END,
             student_id`,
       );
       return parseRows(res).map((r) => r.username);
@@ -201,7 +201,7 @@ const friends = {
     const mine = await friends.list(me);
     const adminsRes = await run(
       `SELECT username FROM auth_private.users
-        WHERE status = 'approved' AND tier IN ('super', 'admin') AND username <> ${lit(me)}
+        WHERE status = 'approved' AND tier IN ('super', 'advanced', 'admin') AND username <> ${lit(me)}
         ORDER BY tier DESC, username`,
     );
     const admins = parseRows(adminsRes).map((r) => r.username);

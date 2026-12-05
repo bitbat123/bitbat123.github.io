@@ -1,8 +1,9 @@
 import React from 'react';
 
-/** 六档用户徽章 */
+/** 七档用户徽章 */
 export const TIER_LABEL = {
   super: '超级管理员',
+  advanced: '高级管理员',
   admin: '管理员',
   gold: '黄金用户',
   silver: '白银用户',
@@ -12,6 +13,7 @@ export const TIER_LABEL = {
 
 export const TIER_COLOR = {
   super: '#fbbf24',
+  advanced: '#f97316',
   admin: '#a855f7',
   gold: '#eab308',
   silver: '#cbd5e1',
@@ -22,6 +24,7 @@ export const TIER_COLOR = {
 /** 徽章用的小尺寸 */
 export const TIER_SHORT = {
   super: '超管',
+  advanced: '高管',
   admin: '管理',
   gold: '黄金',
   silver: '白银',
@@ -31,7 +34,7 @@ export const TIER_SHORT = {
 
 /** 等级排序（数字越小越高） */
 export const TIER_RANK = {
-  super: 0, admin: 1, gold: 2, silver: 3, bronze: 4, brown: 5,
+  super: 0, advanced: 1, admin: 2, gold: 3, silver: 4, bronze: 5, brown: 6,
 };
 
 /** 等级徽章组件 */

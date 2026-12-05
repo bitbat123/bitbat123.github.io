@@ -6,10 +6,11 @@ const { run, parseRows } = require('./social.js');
 
 const USERNAME_RE = /^[A-Za-z0-9_\u4e00-\u9fa5]{2,20}$/;
 
-const TIERS = ['super', 'admin', 'gold', 'silver', 'bronze', 'brown'];
+const TIERS = ['super', 'advanced', 'admin', 'gold', 'silver', 'bronze', 'brown'];
 
 const TIER_LABEL = {
   super: '超级管理员',
+  advanced: '高级管理员',
   admin: '管理员',
   gold: '黄金用户',
   silver: '白银用户',
@@ -20,6 +21,7 @@ const TIER_LABEL = {
 /** 每日 AI 额度（点）；0 表示没有 AI 权限 */
 const DAILY_QUOTA = {
   super: Infinity,
+  advanced: 400,
   admin: 150,
   gold: 50,
   silver: 20,
@@ -30,6 +32,7 @@ const DAILY_QUOTA = {
 /** 游戏发布配额：{ 每周期次数, 周期类型 } */
 const PUBLISH_QUOTA = {
   super: { count: Infinity, period: 'none' },
+  advanced: { count: Infinity, period: 'none' },
   admin: { count: Infinity, period: 'none' },
   gold: { count: 1, period: 'week' },
   silver: { count: 1, period: 'week' },
@@ -40,9 +43,10 @@ const PUBLISH_QUOTA = {
 /** 是否具备 AI 权限 */
 const canUseAi = (tier) => (DAILY_QUOTA[tier] || 0) > 0;
 /** 是否管理员及以上 */
-const isAdminTier = (tier) => tier === 'super' || tier === 'admin';
+const isAdminTier = (tier) => tier === 'super' || tier === 'advanced' || tier === 'admin';
 /** 是否超管 */
-const isSuperTier = (tier) => tier === 'super';
+// 高级管理员与超管权限相同，仅 AI 额度不同(400 vs 无限)
+const isSuperTier = (tier) => tier === 'super' || tier === 'advanced';
 
 function litText(v) {
   return `'${String(v ?? '').replace(/\u0000/g, '').replace(/'/g, "''")}'`;
@@ -117,8 +121,8 @@ const tiers = {
          FROM auth_private.users
         WHERE status = 'approved'
         ORDER BY
-          CASE tier WHEN 'super' THEN 0 WHEN 'admin' THEN 1 WHEN 'gold' THEN 2
-                    WHEN 'silver' THEN 3 WHEN 'bronze' THEN 4 ELSE 5 END,
+          CASE tier WHEN 'super' THEN 0 WHEN 'advanced' THEN 1 WHEN 'admin' THEN 2 WHEN 'gold' THEN 3
+                    WHEN 'silver' THEN 4 WHEN 'bronze' THEN 5 ELSE 6 END,
           student_id`,
     );
     return parseRows(res).map((r) => ({
