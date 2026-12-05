@@ -7,6 +7,7 @@ const { matches } = require('./matches.js');
 const { admins, feedback } = require('./feedback.js');
 const { games } = require('./customGames.js');
 const { friends, groups } = require('./friends.js');
+const { oj } = require('./oj.js');
 const { tiers, aiQuota, publishQuota, TIER_LABEL, isAdminTier, isSuperTier } = require('./tiers.js');
 const { publicList: aiModelList, get: aiModelGet } = require('./models.js');
 
@@ -23,6 +24,11 @@ function sessionUser(event, secret) {
 }
 
 /** 把 action 分发到具体实现；任何未捕获异常都转成友好提示，不再抛「服务器错误」 */
+// 匿名可读的 action（题库、题目、题解、排行、判题状态）
+const OJ_PUBLIC_ACTIONS = new Set([
+  'ojPing', 'ojProblems', 'ojProblem', 'ojRanking', 'ojSolutions', 'ojComments', 'ojContests',
+]);
+
 async function handleSocial(event, secret) {
   try {
     return await dispatchSocial(event, secret);
@@ -34,7 +40,7 @@ async function handleSocial(event, secret) {
 async function dispatchSocial(event, secret) {
   const { action } = event;
   const me = sessionUser(event, secret);
-  if (!me) return { ok: false, message: '请先登录' };
+  if (!me && !OJ_PUBLIC_ACTIONS.has(action)) return { ok: false, message: '请先登录' };
 
   switch (action) {
     // ---- 房间 ----
@@ -669,6 +675,133 @@ async function dispatchSocial(event, secret) {
       }
     }
 
+    // ================= OJ =================
+    case 'ojPing': {
+      try { return { ok: true, ...(await oj.ping()) }; }
+      catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'ojProblems': {
+      try {
+        const tier = await tiers.of(me);
+        const list = await oj.problems.list(isAdminTier(tier));
+        return { ok: true, list, languages: oj.LANGUAGES };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'ojProblem': {
+      try {
+        const tier = await tiers.of(me);
+        const p = await oj.problems.get(String(event.slug || ''), isAdminTier(tier));
+        return { ok: true, problem: p };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'ojProblemSave': {
+      try {
+        if (!isAdminTier(await tiers.of(me))) return { ok: false, message: '需要管理员权限' };
+        const r = await oj.problems.save(event.problem || {}, me);
+        return { ok: true, ...r };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'ojProblemDelete': {
+      try {
+        if (!isAdminTier(await tiers.of(me))) return { ok: false, message: '需要管理员权限' };
+        await oj.problems.remove(String(event.slug || ''));
+        return { ok: true };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'ojSubmit': {
+      try {
+        const r = await oj.submissions.submit({
+          username: me,
+          slug: String(event.slug || ''),
+          language: String(event.language || 'cpp'),
+          source: String(event.source || ''),
+          contestSlug: String(event.contestSlug || ''),
+        });
+        return { ok: true, submission: r };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'ojMySubmissions': {
+      try {
+        const list = await oj.submissions.mine(me, Number(event.limit) || 30);
+        return { ok: true, list };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'ojProblemSubmissions': {
+      try {
+        if (!isAdminTier(await tiers.of(me))) return { ok: false, message: '需要管理员权限' };
+        const list = await oj.submissions.byProblem(String(event.slug || ''), Number(event.limit) || 50);
+        return { ok: true, list };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'ojSubmission': {
+      try {
+        const tier = await tiers.of(me);
+        const s = await oj.submissions.get(Number(event.id), me, isAdminTier(tier));
+        return { ok: true, submission: s };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'ojRanking': {
+      try {
+        const board = await oj.ranking.board(Number(event.limit) || 100);
+        return { ok: true, ...board };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'ojSolutions': {
+      try {
+        const list = await oj.community.listSolutions(String(event.slug || ''));
+        return { ok: true, list };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'ojAddSolution': {
+      try {
+        await oj.community.addSolution(String(event.slug || ''), me, String(event.content || ''));
+        return { ok: true };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'ojLikeSolution': {
+      try {
+        const likes = await oj.community.likeSolution(Number(event.id), me);
+        return { ok: true, likes };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'ojComments': {
+      try {
+        const list = await oj.community.listComments(String(event.slug || ''));
+        return { ok: true, list };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'ojAddComment': {
+      try {
+        await oj.community.addComment(String(event.slug || ''), me, String(event.content || ''));
+        return { ok: true };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'ojContests': {
+      try {
+        const list = await oj.contests.list();
+        return { ok: true, list };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'ojContestCreate': {
+      try {
+        if (!isAdminTier(await tiers.of(me))) return { ok: false, message: '需要管理员权限' };
+        await oj.contests.create({
+          slug: String(event.slug || ''),
+          title: String(event.title || ''),
+          startsAt: Number(event.startsAt) || 0,
+          endsAt: Number(event.endsAt) || 0,
+          problems: event.problems || [],
+        }, me);
+        return { ok: true };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'ojContestBoard': {
+      try {
+        const list = await oj.contests.board(String(event.slug || ''));
+        return { ok: true, list };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+
     default:
       return { ok: false, message: '未知操作' };
   }
@@ -690,6 +823,10 @@ exports.main = async (event = {}) => {
       'groupCreate', 'groupList', 'groupGet', 'groupAdd', 'groupKick', 'groupLeave', 'groupDissolve',
       'tierGet', 'tierList', 'tierSet',
       'aiModels', 'aiDeduct', 'aiRefund', 'aiHistory', 'aiClear', 'aiPing',
+      'ojPing', 'ojProblems', 'ojProblem', 'ojProblemSave', 'ojProblemDelete',
+      'ojSubmit', 'ojMySubmissions', 'ojProblemSubmissions', 'ojSubmission',
+      'ojRanking', 'ojSolutions', 'ojAddSolution', 'ojLikeSolution',
+      'ojComments', 'ojAddComment', 'ojContests', 'ojContestCreate', 'ojContestBoard',
     ]);
     if (socialActions.has(event.action)) {
       return await handleSocial(event, secret);

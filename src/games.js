@@ -66,4 +66,13 @@ export const GAMES = [
     href: '/class-sim/pathforge/',
     multiplayer: false,
   },
+  {
+    id: 'oj',
+    name: '信息学 OJ',
+    icon: '⚖️',
+    tagline: '在线评测。写代码→提交→自动判题，支持 C++ / C / Python / Java，带排名和题解。',
+    tags: ['学习', 'OJ', '算法'],
+    href: '/class-sim/oj/',
+    multiplayer: false,
+  },
 ];
