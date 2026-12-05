@@ -69,7 +69,7 @@ export default function AdminManager({ me }) {
   };
 
   const editSid = async (u) => {
-    const v = window.prompt(`把 ${u.username} 的学号改成：`, u.studentId || '');
+    const v = window.prompt(`把 ${u.username} 的学号改成：` + `\n\n本班填 1–4 位数字（如 07）；外班填字母+编号（如 E1-17）`, u.studentId || '');
     if (v == null) return;
     const sid = String(v).trim();
     if (!sid) return;

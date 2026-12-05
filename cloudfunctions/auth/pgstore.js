@@ -15,6 +15,9 @@ const client = new TcbClient({
 });
 
 const USERNAME_RE = /^[A-Za-z0-9_\u4e00-\u9fa5]{2,20}$/;
+// 学号格式（和 logic.js 的注册校验保持一致）
+const ID_MAIN = /^\d{1,4}$/;
+const ID_EXTERNAL = /^[A-Za-z]\d{1,2}-\d{1,4}$/;
 const STATUS_SET = new Set(['pending', 'approved', 'rejected']);
 const HEX_RE = /^[0-9a-f]+$/i;
 
@@ -75,7 +78,7 @@ const store = {
   },
 
   async findByStudentId(studentId) {
-    if (!/^\d{1,4}$/.test(String(studentId))) throw new Error('非法学号');
+    if (!ID_MAIN.test(String(studentId)) && !ID_EXTERNAL.test(String(studentId))) throw new Error('非法学号');
     const res = await run(
       `SELECT username FROM auth_private.users WHERE student_id = ${lit(studentId)} LIMIT 1`,
     );
@@ -92,7 +95,7 @@ const store = {
 
   async addUser(u) {
     checkUsername(u.username);
-    if (!/^\d{1,4}$/.test(String(u.studentId))) throw new Error('非法学号');
+    if (!ID_MAIN.test(String(u.studentId)) && !ID_EXTERNAL.test(String(u.studentId))) throw new Error('非法学号');
     if (!HEX_RE.test(u.salt) || !HEX_RE.test(u.hash)) throw new Error('非法哈希');
     if (!STATUS_SET.has(u.status)) throw new Error('非法状态');
     const note = typeof u.note === 'string' ? u.note.slice(0, 100) : '';
@@ -122,7 +125,10 @@ const store = {
   async setStudentId(username, studentId) {
     checkUsername(username);
     const sid = String(studentId || '').trim();
-    if (!/^\d{1,4}$/.test(sid)) throw new Error('学号只能是 1–4 位数字');
+    // 和注册时保持一致：本班 1–4 位数字（07），外班 字母+编号（E1-17）
+    if (!ID_MAIN.test(sid) && !ID_EXTERNAL.test(sid)) {
+      throw new Error('学号格式：本班填 1–4 位数字（如 07）；外班填字母+编号（如 E1-17）');
+    }
     const exist = await run(
       `SELECT username FROM auth_private.users WHERE username = ${lit(username)} LIMIT 1`,
     );
