@@ -486,3 +486,21 @@ input[type="number"] { -moz-appearance: textfield; }
   border-color: rgba(139, 92, 246, 0.6);
   transform: translateY(-3px);
 }
+
+/* 旧地址入口：卡片内的小链接 */
+.gc-legacy {
+  display: inline-block;
+  margin-top: 7px;
+  font-size: 10.5px;
+  color: #64748b;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 5px;
+  padding: 1px 7px;
+  cursor: pointer;
+  transition: all 0.13s ease;
+}
+.gc-legacy:hover {
+  color: #a78bfa;
+  border-color: rgba(167, 139, 250, 0.6);
+  background: rgba(139, 92, 246, 0.12);
+}

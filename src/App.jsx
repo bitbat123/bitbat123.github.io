@@ -143,6 +143,13 @@ export default function App() {
                 ))}
                 {g.multiplayer && <span className="gc-tag mp">联机（需登录）</span>}
               </div>
+              {g.legacy && (
+                <span
+                  className="gc-legacy"
+                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); window.location.href = g.legacy; }}
+                  title="旧地址仍然可用"
+                >旧地址</span>
+              )}
             </div>
             <span className="gc-go">开始 ›</span>
           </a>

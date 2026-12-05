@@ -1,5 +1,6 @@
 // 游戏清单：以后新增游戏只需在这里加一项即可
-// href：游戏在域名下的路径
+// href：游戏在域名下的路径（新地址）
+// legacy：旧地址，保留可用，作为备用入口
 // multiplayer：是否包含联机模式（联机需要登录；游客只能玩单机）
 export const GAMES = [
   {
@@ -17,7 +18,8 @@ export const GAMES = [
     icon: '💣',
     tagline: '写一段类 C++ 代码，让你的炸弹人自己上场打仗。三局两胜。',
     tags: ['编程对战', 'AI'],
-    href: '/class-sim/bomb-contest/',
+    href: '/games/bomb-contest/',
+    legacy: '/class-sim/bomb-contest/',
     multiplayer: false,
   },
   {
@@ -26,7 +28,8 @@ export const GAMES = [
     icon: '⚫',
     tagline: '写一段类 C++ 代码，让它替你落子。先连成五子者胜。',
     tags: ['编程对战', '棋类'],
-    href: '/class-sim/gomoku/',
+    href: '/games/gomoku/',
+    legacy: '/class-sim/gomoku/',
     multiplayer: false,
   },
   {
@@ -35,7 +38,8 @@ export const GAMES = [
     icon: '🏎️',
     tagline: '写一段类 C++ 代码，把车开过随机生成的赛道。',
     tags: ['编程对战', '物理模拟'],
-    href: '/class-sim/racing/',
+    href: '/games/racing/',
+    legacy: '/class-sim/racing/',
     multiplayer: false,
   },
   {
@@ -44,7 +48,8 @@ export const GAMES = [
     icon: '🚇',
     tagline: '画任意多条线路、任意多个站，站名位置、颜色、花纹全可调，还能用真实城市或中国地图做背景。',
     tags: ['绘图工具', '带存档'],
-    href: '/class-sim/metro/',
+    href: '/games/metro/',
+    legacy: '/class-sim/metro/',
     multiplayer: false,
   },
   {
@@ -53,7 +58,8 @@ export const GAMES = [
     icon: '🤖',
     tagline: '20 个模型可选，按点数计费。白银用户及以上可用。',
     tags: ['AI', '对话'],
-    href: '/class-sim/ai/',
+    href: '/games/ai/',
+    legacy: '/class-sim/ai/',
     multiplayer: false,
     minTier: 'silver',
   },
@@ -63,7 +69,8 @@ export const GAMES = [
     icon: '🗺️',
     tagline: '自己造迷宫改怪物的路线，把它们赶进塔的射程。塔防 + 迷宫建造 + 实时寻路。',
     tags: ['塔防', '策略', '即时'],
-    href: '/class-sim/pathforge/',
+    href: '/games/pathforge/',
+    legacy: '/class-sim/pathforge/',
     multiplayer: false,
   },
   {
@@ -72,7 +79,8 @@ export const GAMES = [
     icon: '⚖️',
     tagline: '在线评测。写代码→提交→自动判题，支持 C++ / C / Python / Java，带排名和题解。',
     tags: ['学习', 'OJ', '算法'],
-    href: '/class-sim/oj/',
+    href: '/oj/',
+    legacy: '/class-sim/oj/',
     multiplayer: false,
   },
 ];
