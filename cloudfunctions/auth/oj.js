@@ -554,6 +554,159 @@ function clamp(s, n) {
 //   2. 对每个候选：参考解法跑一遍，若返回 1 或崩了 → 这个测试点不合格，丢弃
 //   3. 高效补足：一次提交多个候选，只保留合格的，不够就再生成一批
 //   4. 支持限制条件（如 n 的范围）由调用方通过 genSpec 传入
+/**
+ * 从代码里推断输入变量。
+ * 支持：
+ *   C/C++  cin >> n >> m >> k;   cin>>a[i];   scanf("%d %d", &n, &m);
+ *   Python a, b = map(int, input().split())   n = int(input())
+ *   Java   Scanner.nextInt()
+ * @returns {{name:string, type:string}[]}
+ */
+function inferInputVars(code) {
+  const src = String(code || '');
+  const seen = new Set();
+  const out = [];
+
+  const push = (name, type) => {
+    const n = String(name || '').trim();
+    if (!n) return;
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(n)) return;
+    // a[i] / a[1] 这类数组元素，归一化成数组名
+    const m = n.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*\[/);
+    const base = m ? m[1] : n;
+    if (seen.has(base)) return;
+    seen.add(base);
+    out.push({ name: base, type: m ? 'array' : (type || 'int') });
+  };
+
+  // ---- C / C++ cin >> ----
+  // 抓每一段 cin >> ... ;（可能跨行）
+  const cinRe = /\bcin\s*((?:>>\s*[^;]+?)+);/g;
+  let cm;
+  while ((cm = cinRe.exec(src)) !== null) {
+    const body = cm[1];
+    const parts = body.split('>>').map((s) => s.trim()).filter(Boolean);
+    for (const p of parts) {
+      // 去掉字符串字面量、endl 之类
+      if (/^["']/.test(p)) continue;
+      if (/^(endl|ends|\n)$/.test(p)) continue;
+      // a[i] 形式
+      const arr = p.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*\[/);
+      if (arr) { push(arr[1], 'array'); continue; }
+      // 普通变量（可能带下标或 char）
+      const v = p.match(/^([A-Za-z_][A-Za-z0-9_]*)/);
+      if (v) push(v[1], 'int');
+    }
+  }
+
+  // ---- C scanf ----
+  const scanfRe = /\bscanf\s*\(\s*"([^"]*)"([^;]*)\)/g;
+  let sm;
+  while ((sm = scanfRe.exec(src)) !== null) {
+    const fmt = sm[1];
+    const args = sm[2];
+    const specs = (fmt.match(/%[0-9]*[a-zA-Z]/g) || []);
+    const argList = args.split(',').slice(1).map((s) => s.trim()).filter(Boolean);
+    for (let i = 0; i < argList.length; i++) {
+      const a = argList[i];
+      const spec = specs[i] || '%d';
+      const type = /%[0-9]*l{0,2}[ds]/.test(spec) ? 'int'
+        : /%[0-9]*\.?[0-9]*[lf]/.test(spec) ? 'float'
+        : /%[0-9]*s/.test(spec) ? 'string'
+        : 'int';
+      const clean = a.replace(/^&\s*/, '');
+      const arr = clean.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*\[/);
+      if (arr) { push(arr[1], 'array'); continue; }
+      const v = clean.match(/^([A-Za-z_][A-Za-z0-9_]*)/);
+      if (v) push(v[1], type);
+    }
+  }
+
+  // ---- Python input() / split() ----
+  // a, b = map(int, input().split())
+  const pyTupleRe = /([A-Za-z_][A-Za-z0-9_,\s]*?)\s*=\s*map\s*\(\s*int/;
+  const pm = src.match(pyTupleRe);
+  if (pm) {
+    const names = pm[1].split(',').map((s) => s.trim()).filter(Boolean);
+    if (names.length > 1) for (const n of names) push(n, 'int');
+  }
+  // n = int(input())
+  const pySingleRe = /([A-Za-z_][A-Za-z0-9_]*)\s*=\s*int\s*\(\s*input\s*\(\s*\)/g;
+  let psm;
+  while ((psm = pySingleRe.exec(src)) !== null) push(psm[1], 'int');
+  // s = input()
+  const pyStrRe = /([A-Za-z_][A-Za-z0-9_]*)\s*=\s*input\s*\(\s*\)/g;
+  let pstm;
+  while ((pstm = pyStrRe.exec(src)) !== null) push(pstm[1], 'string');
+  // list(map(int, input().split()))
+  const pyArrRe = /([A-Za-z_][A-Za-z0-9_]*)\s*=\s*list\s*\(\s*map/;
+  const parr = src.match(pyArrRe);
+  if (parr) push(parr[1], 'array');
+
+  // ---- Java Scanner ----
+  const jv = src.match(/([A-Za-z_][A-Za-z0-9_]*)\s*=\s*[A-Za-z_][A-Za-z0-9_]*\.next(Int|Long|Double|)\s*\(/g);
+  if (jv) {
+    for (const one of jv) {
+      const m2 = one.match(/([A-Za-z_][A-Za-z0-9_]*)\s*=\s*/);
+      if (m2) push(m2[1], /Double/.test(one) ? 'float' : 'int');
+    }
+  }
+
+  return out;
+}
+
+/**
+ * 按「输入格式」描述生成一行数据。
+ * fmt 是变量名列表，如 "n m k"，支持显式换行（\n）。
+ * 返回一行字符串。
+ */
+function genByVars(vars, bounds) {
+  const v = (bounds && bounds.value) || {};
+  const lo = Number.isFinite(Number(v.min)) ? Number(v.min) : 1;
+  const hi = Number.isFinite(Number(v.max)) ? Number(v.max) : 100;
+  const nLo = Number.isFinite(Number(bounds && bounds.nMin)) ? Number(bounds.nMin) : 1;
+  const nHi = Number.isFinite(Number(bounds && bounds.nMax)) ? Number(bounds.nMax) : 10;
+  const n = randInt(nLo, Math.max(nLo, nHi));
+
+  const parts = [];
+  for (const name of vars) {
+    if (name === 'n') { parts.push(String(n)); continue; }
+    // 变量名里带 len / size / cnt / q / m 之类的，给个小范围
+    if (/^(m|k|q|len|size|cnt|t|T)$/.test(name)) {
+      parts.push(String(randInt(1, Math.min(20, Math.max(1, nHi)))));
+      continue;
+    }
+    if (/^(a|arr|nums|list|v|w|vec)$/i.test(name)) {
+      // 数组：输出 n 个数
+      const arr = [];
+      for (let i = 0; i < n; i++) arr.push(String(randInt(lo, hi)));
+      parts.push(arr.join(' '));
+      continue;
+    }
+    parts.push(String(randInt(lo, hi)));
+  }
+  return parts.join(' ');
+}
+
+/** 把「按变量生成」的结果按用户指定的换行切分 */
+function applyLineBreaks(valsText, lineSpec) {
+  // lineSpec 形如 "n\nm k"，用 \n 分隔每组变量
+  const groups = String(lineSpec || '').split(/\\n|\n/).map((s) => s.trim());
+  if (groups.length <= 1) return valsText + '\n';
+  // valsText 是按空格分隔的所有值；按变量数分组重新拼
+  const all = valsText.trim().split(/\s+/);
+  const out = [];
+  let idx = 0;
+  for (const g of groups) {
+    const cnt = g.split(/\s+/).filter(Boolean).length;
+    if (cnt <= 0) continue;
+    out.push(all.slice(idx, idx + cnt).join(' '));
+    idx += cnt;
+  }
+  if (idx < all.length) out.push(all.slice(idx).join(' '));
+  return out.join('\n') + '\n';
+}
+
 
 /** 生成一个 [min,max] 范围内的随机整数 */
 function randInt(min, max) {
@@ -644,6 +797,32 @@ async function generateTests(opt) {
   const want = Math.max(1, Math.min(50, Number(opt.count) || 10));
   const timeLimit = Number(opt.timeLimit) || DEFAULT_TIME_LIMIT;
 
+  // 输入变量：用户指定的优先，否则从参考代码里推断
+  let vars = Array.isArray(spec.vars) && spec.vars.length
+    ? spec.vars.map((s) => String(s).trim()).filter(Boolean)
+    : null;
+  let inferred = false;
+  if (!vars || !vars.length) {
+    const found = inferInputVars(reference);
+    vars = found.map((x) => x.name);
+    inferred = true;
+  }
+  if (!vars || !vars.length) {
+    return {
+      ok: false,
+      message: '没能从参考解法里识别出输入变量。请手动填写「输入」一栏，或用 cin >> n >> m; 这种写法。',
+    };
+  }
+
+  // 换行模式：spec.lines 形如 "n\nm k"；为空则全部放一行
+  const lineSpec = String(spec.lines || '').trim();
+
+  const makeOne = () => {
+    const raw = genByVars(vars, spec);
+    if (lineSpec) return applyLineBreaks(raw, lineSpec);
+    return raw + '\n';
+  };
+
   const accepted = [];
   const rejectSamples = [];
   let attempts = 0;
@@ -654,7 +833,7 @@ async function generateTests(opt) {
     // 造一批候选
     const batch = [];
     for (let i = 0; i < BATCH && attempts < MAX_ATTEMPTS; i++) {
-      batch.push(generateInput(spec));
+      batch.push(makeOne());
       attempts++;
     }
 
@@ -711,6 +890,9 @@ async function generateTests(opt) {
       accepted: accepted.length,
       rejected: rejectSamples,
       wanted: want,
+      vars,
+      inferred,
+      lines: lineSpec,
     },
     message: accepted.length < want
       ? `只生成了 ${accepted.length} / ${want} 个（尝试 ${attempts} 次）`
@@ -1032,6 +1214,17 @@ const oj = {
   LANGUAGES,
   DIFFICULTIES,
   DIFF_LABEL,
+  /** 只从代码推断输入变量（不生成数据） */
+  async inferVars({ code }) {
+    const found = inferInputVars(String(code || ''));
+    return {
+      ok: true,
+      vars: found.map((x) => x.name),
+      detail: found,
+      lines: found.map((x) => x.name).join(' '),
+    };
+  },
+
   /** 自动生成测试点（管理端） */
   generateTests,
   /** 健康检查：真实跑一次 1+1，确认判题链路通 */
@@ -1053,4 +1246,4 @@ const oj = {
   },
 };
 
-module.exports = { oj, DIFFICULTIES, DIFF_LABEL, DEFAULT_TIME_LIMIT, __test__: { paizaRun, verdictOf, judgeAll, normalizeOutput, generateTests, generateInput } };
+module.exports = { oj, DIFFICULTIES, DIFF_LABEL, DEFAULT_TIME_LIMIT, __test__: { paizaRun, verdictOf, judgeAll, normalizeOutput, generateTests, generateInput, inferInputVars, genByVars, applyLineBreaks } };

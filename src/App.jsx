@@ -110,6 +110,13 @@ export default function App() {
               🛠 管理
             </button>
           )}
+          <button
+            className="tb-btn"
+            onClick={() => window.HubUI && window.HubUI.open()}
+            title="外观工坊（Alt+T）"
+          >
+            🎨 外观
+          </button>
         </nav>
 
         <div className="tb-account">
@@ -154,6 +161,31 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* KPI 概览 */}
+      <div className="hub-kpi">
+        <div className="kpi-card">
+          <div className="kpi-label">可用工具</div>
+          <div className="kpi-value">{GAMES.length}<small> 个</small></div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">当前身份</div>
+          <div className="kpi-value" style={{ fontSize: 16 }}>
+            <TierBadge tier={tier} short size="small" />
+          </div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">自定义外观</div>
+          <div className="kpi-value" style={{ fontSize: 16 }}>
+            <span className="kpi-dot" style={{ background: 'var(--ui-accent, #8b5cf6)' }} />
+            可实时调整
+          </div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">快捷键</div>
+          <div className="kpi-value" style={{ fontSize: 14, fontWeight: 600 }}>Alt + T</div>
+        </div>
+      </div>
 
       {/* 中间：游戏网格（最大区域） */}
       <main className="home-grid home-grid-wide">

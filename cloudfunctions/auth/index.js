@@ -738,6 +738,16 @@ async function dispatchSocial(event, secret) {
         return { ok: true };
       } catch (e) { return { ok: false, message: e.message }; }
     }
+    case 'ojInferVars': {
+      try {
+        const perm = ojPerm(await tiers.of(me));
+        if (!perm.canHash && !perm.canCreateC) {
+          return { ok: false, message: '你当前等级不能生成测试点' };
+        }
+        const r = await oj.inferVars({ code: String(event.code || '') });
+        return r;
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
     case 'ojGenerateTests': {
       try {
         const perm = ojPerm(await tiers.of(me));
@@ -873,7 +883,7 @@ exports.main = async (event = {}) => {
       'ojSubmit', 'ojMySubmissions', 'ojProblemSubmissions', 'ojSubmission',
       'ojRanking', 'ojSolutions', 'ojAddSolution', 'ojLikeSolution',
       'ojComments', 'ojAddComment', 'ojContests', 'ojContestCreate', 'ojContestBoard',
-      'ojGenerateTests',
+      'ojGenerateTests', 'ojInferVars',
     ]);
     if (socialActions.has(event.action)) {
       return await handleSocial(event, secret);
