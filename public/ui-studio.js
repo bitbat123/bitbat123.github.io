@@ -250,7 +250,7 @@
 
     var scale = Math.max(85, Math.min(115, Number(c.scale) || 100));
     if (scale !== 100) {
-      css.push('body{zoom:' + (scale / 100) + ';}');
+      css.push('body{font-size:' + (scale / 100) + 'em;}');
     }
 
     return css.join('\n');
@@ -304,7 +304,7 @@
       el.id = SCAN_ID;
       el.style.cssText = 'position:fixed;inset:0;z-index:1;pointer-events:none;display:none;'
         + 'background:repeating-linear-gradient(0deg,rgba(0,0,0,0.16) 0 1px,transparent 1px 3px);'
-        + 'opacity:.5;mix-blend-mode:multiply;';
+        + 'opacity:.35;';
       document.body.appendChild(el);
     }
     return el;
@@ -411,6 +411,7 @@
     var last = performance.now();
     function loop(t) {
       raf = requestAnimationFrame(loop);
+      if (document.hidden) return;
       var dt = Math.min(0.05, (t - last) / 1000);
       last = t;
       var k = Math.min(1, dt * 5);
