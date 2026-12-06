@@ -29,6 +29,7 @@ export default function App() {
   const [tier, setTier] = useState('bronze');
   const [showFeedback, setShowFeedback] = useState(false);
   const [showChat, setShowChat] = useState(false);
+  const [showAdminPanel, setShowAdminPanel] = useState(false);
 
   // 启动时用本地令牌恢复会话，恢复成功则直接进入游戏列表
   useEffect(() => {
@@ -76,30 +77,62 @@ export default function App() {
   }
 
   // 已登录或游客：显示游戏列表
+  // 已登录或游客：顶栏 + 游戏网格
   return (
     <div className="home">
-      <header className="home-hero">
-        <div className="home-logo">🎮</div>
-        <h1>中预三班游戏&amp;工具盒</h1>
-        <div className="account-bar">
+      {/* 顶栏：账号 / 管理入口 / 快捷按钮 全放这里 */}
+      <header className="topbar-rich">
+        <div className="tb-brand">
+          <span className="tb-logo">🎮</span>
+          <div>
+            <div className="tb-title">中预三班游戏&amp;工具盒</div>
+            <div className="tb-sub">游戏 · 工具 · 学习</div>
+          </div>
+        </div>
+
+        <nav className="tb-actions">
+          {user && (
+            <button className="tb-btn" onClick={() => setShowFeedback(true)} title="反馈与建议">
+              📮 反馈
+            </button>
+          )}
+          {user && (
+            <button className="tb-btn" onClick={() => setShowChat(true)} title="聊天室">
+              💬 聊天室
+            </button>
+          )}
+          {user && isAdmin && (
+            <button
+              className={`tb-btn admin ${showAdminPanel ? 'on' : ''}`}
+              onClick={() => setShowAdminPanel((v) => !v)}
+              title="管理面板"
+            >
+              🛠 管理
+            </button>
+          )}
+        </nav>
+
+        <div className="tb-account">
           {user ? (
             <>
-              <span>你好，{user.username} <TierBadge tier={tier} short size="small" /></span>
-              <button className="logout" onClick={logout}>退出登录</button>
+              <span className="tb-user">
+                {user.username} <TierBadge tier={tier} short size="small" />
+              </span>
               {user.username !== ADMIN_USERNAME && (
-                <button className="logout danger" onClick={() => setShowDelete(true)}>注销账号</button>
+                <button className="tb-btn danger" onClick={() => setShowDelete(true)}>注销</button>
               )}
+              <button className="tb-btn" onClick={logout}>退出</button>
             </>
           ) : (
             <>
-              <span className="muted">当前为游客：仅可玩单机模式</span>
-              <button className="logout" onClick={() => setGuest(false)}>去登录</button>
+              <span className="tb-guest">游客：仅可玩单机</span>
+              <button className="tb-btn" onClick={() => setGuest(false)}>去登录</button>
             </>
           )}
         </div>
       </header>
 
-      {showDelete && (
+      {showDelete && user && (
         <DeleteAccountDialog
           username={user.username}
           onCancel={() => setShowDelete(false)}
@@ -107,13 +140,23 @@ export default function App() {
         />
       )}
 
-      {user && isAdmin && <AdminManager me={user.username} />}
+      {/* 管理面板：点顶栏按钮打开 */}
+      {user && isAdmin && showAdminPanel && (
+        <div className="admin-modal" onClick={() => setShowAdminPanel(false)}>
+          <div className="admin-modal-body" onClick={(e) => e.stopPropagation()}>
+            <div className="am-head">
+              <h2>🛠 管理面板</h2>
+              <button className="tb-btn" onClick={() => setShowAdminPanel(false)}>关闭</button>
+            </div>
+            <div className="am-scroll">
+              <AdminManager me={user.username} />
+            </div>
+          </div>
+        </div>
+      )}
 
-      <CustomGamesSection isAdmin={isAdmin} />
-
-      <MemberList />
-
-      <main className="home-grid">
+      {/* 中间：游戏网格（最大区域） */}
+      <main className="home-grid home-grid-wide">
         {GAMES.map((g) => {
           const locked = g.minTier && (TIER_RANK[tier] ?? 5) > (TIER_RANK[g.minTier] ?? 5);
           if (locked) {
@@ -156,6 +199,19 @@ export default function App() {
           );
         })}
 
+        {/* 自制游戏库入口 */}
+        <a className="game-card" href="/games/custom-games/#/browse">
+          <div className="gc-icon">🧪</div>
+          <div className="gc-body">
+            <h2>自制游戏库</h2>
+            <p>大家用 HTML 做的小游戏都在这里，点开就能玩。</p>
+            <div className="gc-tags">
+              <span className="gc-tag">社区作品</span>
+            </div>
+          </div>
+          <span className="gc-go">进入 ›</span>
+        </a>
+
         <div className="game-card placeholder">
           <div className="gc-icon">🧩</div>
           <div className="gc-body">
@@ -163,29 +219,6 @@ export default function App() {
             <p>敬请期待新的游戏与工具。</p>
           </div>
         </div>
-
-        {/* 反馈与聊天室：作为卡片放在这里，不再用右下角悬浮按钮 */}
-        {user && (
-          <button className="game-card action-card" onClick={() => setShowFeedback(true)}>
-            <div className="gc-icon">📮</div>
-            <div className="gc-body">
-              <h2>反馈与建议</h2>
-              <p>遇到 bug、想要新功能，写在这里。管理员会看到。</p>
-            </div>
-            <span className="gc-go">写反馈 ›</span>
-          </button>
-        )}
-
-        {user && (
-          <button className="game-card action-card" onClick={() => setShowChat(true)}>
-            <div className="gc-icon">💬</div>
-            <div className="gc-body">
-              <h2>聊天室</h2>
-              <p>公共频道、私聊、群聊都在这里。</p>
-            </div>
-            <span className="gc-go">进入聊天室 ›</span>
-          </button>
-        )}
       </main>
 
       {user && (

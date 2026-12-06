@@ -24,6 +24,26 @@ function sessionUser(event, secret) {
 }
 
 /** 把 action 分发到具体实现；任何未捕获异常都转成友好提示，不再抛「服务器错误」 */
+/**
+ * OJ 权限规则：
+ *   超级管理员 / 高级管理员 / 管理员 → 可增删改 # 系列题目
+ *   其他人（白银及以上，非棕名）    → 只能创建 C 系列题目，只能改自己创建的
+ *   棕名                            → 不能创建任何题目
+ *   删除题目                        → 仅超级管理员
+ */
+function ojPerm(tier) {
+  const t = tier || 'bronze';
+  const isMgmt = t === 'super' || t === 'advanced' || t === 'admin';
+  const isSuper = t === 'super';
+  const banned = t === 'brown';
+  return {
+    tier: t,
+    canHash: isMgmt,           // 能建/改 # 系列
+    canDelete: isSuper,        // 能删题目
+    canCreateC: !banned,       // 能建 C 系列（棕名不行）
+    canEditOthersC: isMgmt,    // 能改别人建的 C 系列
+  };
+}
 // 匿名可读的 action（题库、题目、题解、排行、判题状态）
 const OJ_PUBLIC_ACTIONS = new Set([
   'ojPing', 'ojProblems', 'ojProblem', 'ojRanking', 'ojSolutions', 'ojComments', 'ojContests',
@@ -683,29 +703,55 @@ async function dispatchSocial(event, secret) {
     case 'ojProblems': {
       try {
         const tier = await tiers.of(me);
-        const list = await oj.problems.list(isAdminTier(tier));
-        return { ok: true, list, languages: oj.LANGUAGES };
+        const perm = ojPerm(tier);
+        const list = await oj.problems.list(perm.canHash);
+        return {
+          ok: true, list,
+          languages: oj.LANGUAGES,
+          difficulties: oj.DIFFICULTIES.map((d) => ({ key: d, label: oj.DIFF_LABEL[d] })),
+          perm,
+        };
       } catch (e) { return { ok: false, message: e.message }; }
     }
     case 'ojProblem': {
       try {
         const tier = await tiers.of(me);
-        const p = await oj.problems.get(String(event.slug || ''), isAdminTier(tier));
-        return { ok: true, problem: p };
+        const perm = ojPerm(tier);
+        const p = await oj.problems.get(String(event.slug || ''), perm.canHash);
+        return { ok: true, problem: p, perm };
       } catch (e) { return { ok: false, message: e.message }; }
     }
     case 'ojProblemSave': {
       try {
-        if (!isAdminTier(await tiers.of(me))) return { ok: false, message: '需要管理员权限' };
-        const r = await oj.problems.save(event.problem || {}, me);
+        const perm = ojPerm(await tiers.of(me));
+        if (!perm.canHash && !perm.canCreateC) {
+          return { ok: false, message: '你当前等级不能创建或编辑题目' };
+        }
+        const r = await oj.problems.save(event.problem || {}, me, perm);
         return { ok: true, ...r };
       } catch (e) { return { ok: false, message: e.message }; }
     }
     case 'ojProblemDelete': {
       try {
-        if (!isAdminTier(await tiers.of(me))) return { ok: false, message: '需要管理员权限' };
-        await oj.problems.remove(String(event.slug || ''));
+        const perm = ojPerm(await tiers.of(me));
+        await oj.problems.remove(String(event.slug || ''), perm);
         return { ok: true };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'ojGenerateTests': {
+      try {
+        const perm = ojPerm(await tiers.of(me));
+        if (!perm.canHash && !perm.canCreateC) {
+          return { ok: false, message: '你当前等级不能生成测试点' };
+        }
+        const r = await oj.generateTests({
+          reference: String(event.reference || ''),
+          lang: String(event.language || 'cpp'),
+          spec: event.spec || {},
+          count: Number(event.count) || 10,
+          timeLimit: Number(event.timeLimit) || oj.DEFAULT_TIME_LIMIT,
+        });
+        return r;
       } catch (e) { return { ok: false, message: e.message }; }
     }
     case 'ojSubmit': {
@@ -827,6 +873,7 @@ exports.main = async (event = {}) => {
       'ojSubmit', 'ojMySubmissions', 'ojProblemSubmissions', 'ojSubmission',
       'ojRanking', 'ojSolutions', 'ojAddSolution', 'ojLikeSolution',
       'ojComments', 'ojAddComment', 'ojContests', 'ojContestCreate', 'ojContestBoard',
+      'ojGenerateTests',
     ]);
     if (socialActions.has(event.action)) {
       return await handleSocial(event, secret);

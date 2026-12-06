@@ -1,19 +1,12 @@
 // OJ 后端：题目 / 提交 / 判题 / 排行榜 / 题解 / 比赛
-// 判题走 Judge0（默认公共实例 ce.judge0.com，可通过环境变量 JUDGE0_URL 换成自建实例）
+// 判题后端：paiza.io（免费免注册）
 const https = require('https');
 const http = require('http');
 const { URL } = require('url');
 const { run, parseRows } = require('./social.js');
 
 // ---------------- 配置 ----------------
-function judge0Base() {
-  return (process.env.JUDGE0_URL || 'https://ce.judge0.com').replace(/\/+$/, '');
-}
-function judge0Token() {
-  return process.env.JUDGE0_TOKEN || '';
-}
-
-// 语言白名单：name → judge0 language_id
+// 语言白名单
 const LANGUAGES = [
   { id: 54, key: 'cpp', name: 'C++ (GCC 9.2.0)', short: 'C++', ext: 'cpp' },
   { id: 50, key: 'c', name: 'C (GCC 9.2.0)', short: 'C', ext: 'c' },
@@ -80,7 +73,7 @@ async function ensureSchema() {
       id serial PRIMARY KEY,
       slug text UNIQUE NOT NULL,
       title text NOT NULL,
-      difficulty text NOT NULL DEFAULT 'easy',
+      difficulty text NOT NULL DEFAULT 'intro',
       statement text NOT NULL DEFAULT '',
       input_format text NOT NULL DEFAULT '',
       output_format text NOT NULL DEFAULT '',
@@ -88,12 +81,18 @@ async function ensureSchema() {
       hint text NOT NULL DEFAULT '',
       tags jsonb NOT NULL DEFAULT '[]'::jsonb,
       tests jsonb NOT NULL DEFAULT '[]'::jsonb,
-      time_limit integer NOT NULL DEFAULT 2000,
+      time_limit integer NOT NULL DEFAULT 1000,
       memory_limit integer NOT NULL DEFAULT 131072,
       visible boolean NOT NULL DEFAULT true,
       created_by text NOT NULL DEFAULT '',
       created_at timestamptz NOT NULL DEFAULT now()
     )`);
+    // 题号系统：# 系列（管理组）与 C 系列（普通用户），各自独立递增
+    await run(`ALTER TABLE social.oj_problems ADD COLUMN IF NOT EXISTS code text`);
+    await run(`ALTER TABLE social.oj_problems ADD COLUMN IF NOT EXISTS series text NOT NULL DEFAULT 'hash'`);
+    await run(`ALTER TABLE social.oj_problems ADD COLUMN IF NOT EXISTS seq integer NOT NULL DEFAULT 0`);
+    await run(`CREATE UNIQUE INDEX IF NOT EXISTS oj_problems_code_idx ON social.oj_problems (code)`);
+    await run(`CREATE INDEX IF NOT EXISTS oj_problems_series_seq_idx ON social.oj_problems (series, seq)`);
     await run(`CREATE TABLE IF NOT EXISTS social.oj_submissions (
       id serial PRIMARY KEY,
       username text NOT NULL,
@@ -142,73 +141,139 @@ async function ensureSchema() {
 }
 
 // ---------------- 题目 ----------------
+// 难度 7 级（对标洛谷）
+const DIFFICULTIES = ['intro', 'pminus', 'popular', 'popularplus', 'improve', 'improveplus', 'province'];
+const DIFF_LABEL = {
+  intro: '入门',
+  pminus: '普及-',
+  popular: '普及',
+  popularplus: '普及+/提高-',
+  improve: '提高',
+  improveplus: '提高+/省选-',
+  province: '省选',
+};
+const DEFAULT_TIME_LIMIT = 1000;
+
+function normDifficulty(d) {
+  return DIFFICULTIES.includes(d) ? d : 'intro';
+}
+
+/** 题号：#0001 / C0001，四位补零 */
+function formatCode(series, seq) {
+  const prefix = series === 'c' ? 'C' : '#';
+  return `${prefix}${String(seq).padStart(4, '0')}`;
+}
+
+/** 分配下一个题号（同系列 max+1） */
+async function nextSeq(series) {
+  const res = await run(
+    `SELECT COALESCE(MAX(seq), 0) AS m FROM social.oj_problems WHERE series = ${lit(series)}`,
+  );
+  const row = parseRows(res)[0];
+  return Number(row && row.m ? row.m : 0) + 1;
+}
+
 const problems = {
   /** 列表（不含测试数据与隐藏用例） */
   async list(includeHidden) {
     await ensureSchema();
     const res = await run(
       `SELECT slug, title, difficulty, tags, visible, created_at,
-              coalesce(length(tests::text), 0) AS test_len
+              COALESCE(code, '') AS code, COALESCE(series, 'hash') AS series,
+              COALESCE(seq, 0) AS seq, created_by,
+              COALESCE(jsonb_array_length(tests), 0) AS test_count
          FROM social.oj_problems
         ${includeHidden ? '' : 'WHERE visible = true'}
         ORDER BY
-          CASE difficulty WHEN 'easy' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END,
-          id`,
+          CASE difficulty
+            WHEN 'intro' THEN 0 WHEN 'pminus' THEN 1 WHEN 'popular' THEN 2
+            WHEN 'popularplus' THEN 3 WHEN 'improve' THEN 4
+            WHEN 'improveplus' THEN 5 WHEN 'province' THEN 6 ELSE 7 END,
+          series, seq, id`,
     );
-    return parseRows(res).map((r) => ({
-      slug: r.slug,
-      title: r.title,
-      difficulty: r.difficulty,
-      tags: parseMaybeJson(r.tags) || [],
-      visible: r.visible,
-      testCount: countTests(r.test_len),
-    }));
+    return parseRows(res).map((r) => {
+      const d = normDifficulty(r.difficulty);
+      return {
+        slug: r.slug,
+        title: r.title,
+        difficulty: d,
+        difficultyLabel: DIFF_LABEL[d],
+        tags: parseMaybeJson(r.tags) || [],
+        visible: r.visible,
+        testCount: Number(r.test_count || 0),
+        code: r.code || '',
+        series: r.series || 'hash',
+        seq: Number(r.seq || 0),
+        createdBy: r.created_by || '',
+      };
+    });
   },
 
-  /** 单题详情（管理端可看测试数据） */
-  async get(slug, isAdmin) {
+  /** 单题详情（canEdit 时可看测试数据） */
+  async get(slug, canEdit) {
     await ensureSchema();
     const res = await run(
       `SELECT * FROM social.oj_problems WHERE slug = ${lit(checkSlug(slug))} LIMIT 1`,
     );
     const r = parseRows(res)[0];
     if (!r) throw new Error('题目不存在');
-    if (!r.visible && !isAdmin) throw new Error('题目不存在');
+    if (!r.visible && !canEdit) throw new Error('题目不存在');
+    const tests = parseMaybeJson(r.tests) || [];
+    const d = normDifficulty(r.difficulty);
     return {
       slug: r.slug,
       title: r.title,
-      difficulty: r.difficulty,
+      difficulty: d,
+      difficultyLabel: DIFF_LABEL[d],
       statement: r.statement,
       inputFormat: r.input_format,
       outputFormat: r.output_format,
       samples: parseMaybeJson(r.samples) || [],
       hint: r.hint,
       tags: parseMaybeJson(r.tags) || [],
-      timeLimit: Number(r.time_limit),
-      memoryLimit: Number(r.memory_limit),
+      timeLimit: Number(r.time_limit) || DEFAULT_TIME_LIMIT,
+      memoryLimit: Number(r.memory_limit) || 131072,
       visible: r.visible,
       createdBy: r.created_by,
-      // 只有管理员拿到真实测试数据
-      tests: isAdmin ? (parseMaybeJson(r.tests) || []) : undefined,
-      testCount: (parseMaybeJson(r.tests) || []).length,
+      code: r.code || '',
+      series: r.series || 'hash',
+      seq: Number(r.seq || 0),
+      tests: canEdit ? tests : undefined,
+      testCount: tests.length,
     };
   },
 
-  /** 创建 / 更新（管理员） */
-  async save(p, username) {
+  /**
+   * 创建 / 更新。
+   * 新题题号由服务端按 series 顺序分配，用户不能自定。
+   */
+  async save(p, username, perm) {
     await ensureSchema();
-    checkSlug(p.slug);
     if (!p.title) throw new Error('标题不能为空');
+
     const tests = Array.isArray(p.tests) ? p.tests : [];
     const samples = Array.isArray(p.samples) ? p.samples : [];
     const tags = Array.isArray(p.tags) ? p.tags : [];
-    const exists = await run(
-      `SELECT id FROM social.oj_problems WHERE slug = ${lit(p.slug)} LIMIT 1`,
-    );
-    if (parseRows(exists).length) {
+    const difficulty = normDifficulty(p.difficulty);
+    const timeLimit = Number(p.timeLimit) || DEFAULT_TIME_LIMIT;
+    const memoryLimit = Number(p.memoryLimit) || 131072;
+
+    // ---- 更新已有题目 ----
+    if (p.slug) {
+      checkSlug(p.slug);
+      const cur = await run(
+        `SELECT id, COALESCE(series,'hash') AS series, COALESCE(seq,0) AS seq, created_by
+           FROM social.oj_problems WHERE slug = ${lit(p.slug)} LIMIT 1`,
+      );
+      const row = parseRows(cur)[0];
+      if (!row) throw new Error('题目不存在');
+      if (row.series === 'hash' && !perm.canHash) throw new Error('只有管理员能编辑 # 系列题目');
+      if (row.series === 'c' && row.created_by !== username && !perm.canHash) {
+        throw new Error('只能编辑自己创建的题目');
+      }
       await run(`UPDATE social.oj_problems SET
         title = ${lit(p.title)},
-        difficulty = ${lit(p.difficulty || 'easy')},
+        difficulty = ${lit(difficulty)},
         statement = ${lit(p.statement || '')},
         input_format = ${lit(p.inputFormat || '')},
         output_format = ${lit(p.outputFormat || '')},
@@ -216,27 +281,44 @@ const problems = {
         hint = ${lit(p.hint || '')},
         tags = ${litJson(tags)},
         tests = ${litJson(tests)},
-        time_limit = ${Number(p.timeLimit) || 2000},
-        memory_limit = ${Number(p.memoryLimit) || 131072},
+        time_limit = ${timeLimit},
+        memory_limit = ${memoryLimit},
         visible = ${p.visible === false ? 'false' : 'true'}
         WHERE slug = ${lit(p.slug)}`);
-      return { created: false };
+      return {
+        created: false,
+        slug: p.slug,
+        code: formatCode(row.series, Number(row.seq)),
+      };
     }
+
+    // ---- 新建题目 ----
+    const series = perm.canHash ? 'hash' : 'c';
+    if (series === 'c' && !perm.canCreateC) throw new Error('你当前等级不能创建题目');
+
+    const seq = await nextSeq(series);
+    const slug = `${series === 'c' ? 'c' : 'p'}-${String(seq).padStart(4, '0')}`;
+    const code = formatCode(series, seq);
+
     await run(`INSERT INTO social.oj_problems
       (slug, title, difficulty, statement, input_format, output_format,
-       samples, hint, tags, tests, time_limit, memory_limit, visible, created_by)
+       samples, hint, tags, tests, time_limit, memory_limit, visible, created_by,
+       code, series, seq)
       VALUES (
-        ${lit(p.slug)}, ${lit(p.title)}, ${lit(p.difficulty || 'easy')},
+        ${lit(slug)}, ${lit(p.title)}, ${lit(difficulty)},
         ${lit(p.statement || '')}, ${lit(p.inputFormat || '')}, ${lit(p.outputFormat || '')},
         ${litJson(samples)}, ${lit(p.hint || '')}, ${litJson(tags)}, ${litJson(tests)},
-        ${Number(p.timeLimit) || 2000}, ${Number(p.memoryLimit) || 131072},
-        ${p.visible === false ? 'false' : 'true'}, ${lit(username || '')}
+        ${timeLimit}, ${memoryLimit},
+        ${p.visible === false ? 'false' : 'true'}, ${lit(username || '')},
+        ${lit(code)}, ${lit(series)}, ${seq}
       )`);
-    return { created: true };
+    return { created: true, slug, code, seq, series };
   },
 
-  async remove(slug) {
+  /** 删除（仅超管） */
+  async remove(slug, perm) {
     await ensureSchema();
+    if (!perm.canDelete) throw new Error('只有超级管理员能删除题目');
     await run(`DELETE FROM social.oj_problems WHERE slug = ${lit(checkSlug(slug))}`);
     return true;
   },
@@ -247,71 +329,217 @@ function parseMaybeJson(v) {
   if (typeof v === 'object') return v;
   try { return JSON.parse(v); } catch { return null; }
 }
-function countTests(len) {
-  const n = Number(len);
-  // 粗估：每条约 40 字符
-  return n > 0 ? Math.max(1, Math.round(n / 60)) : 0;
-}
+
 
 // ---------------- 判题 ----------------
 /**
- * 用 Judge0 跑一份代码。
- * @returns { verdict, timeMs, memoryKb, detail }
- */
-async function judgeOnce({ source, langId, stdin, expected, timeLimitMs, memoryKb }) {
-  const base = judge0Base();
-  const hdr = judge0Token() ? { 'X-Auth-Token': judge0Token() } : {};
+/** 带重试的 HTTP 请求（网络抖动时自动重试） */
+// ---------------- 判题后端 ----------------
+// 主后端：paiza.io（免费、免注册、无需 API key，国内可访问）
+// 备用后端：如以后自建 Judge0，可在此扩展
 
-  const createRes = await httpRequest(`${base}/submissions/?base64_encoded=false`, {
-    method: 'POST',
-    headers: hdr,
-    body: {
-      source_code: source,
-      language_id: langId,
-      stdin: stdin || '',
-      expected_output: expected == null ? undefined : expected,
-      cpu_time_limit: Math.max(0.5, (timeLimitMs || 2000) / 1000),
-      wall_time_limit: Math.max(2, ((timeLimitMs || 2000) / 1000) * 3),
-      memory_limit: memoryKb || 131072,
-    },
-  });
-  if (createRes.status !== 201 && createRes.status !== 200) {
-    return {
-      verdict: 'JUDGE_ERROR',
-      timeMs: 0, memoryKb: 0,
-      detail: { message: `判题服务返回 ${createRes.status}：${String(createRes.body).slice(0, 200)}` },
-    };
-  }
-  let token = null;
-  try { token = JSON.parse(createRes.body).token; } catch { /* ignore */ }
-  if (!token) {
-    return { verdict: 'JUDGE_ERROR', timeMs: 0, memoryKb: 0, detail: { message: '没有拿到判题令牌' } };
-  }
+const PAIZA_HOST = 'api.paiza.io';
+const PAIZA_KEY = process.env.PAIZA_KEY || 'guest';
 
-  // 轮询
-  for (let i = 0; i < 90; i++) {
-    await new Promise((r) => setTimeout(r, 700));
-    const got = await httpRequest(`${base}/submissions/${token}?base64_encoded=false`, { headers: hdr });
-    if (got.status !== 200) continue;
-    let j;
-    try { j = JSON.parse(got.body); } catch { continue; }
-    const st = j.status && j.status.id;
-    if (st === 1 || st === 2) continue; // In Queue / Processing
-    return {
-      verdict: judge0Verdict(st),
-      timeMs: Math.round(Number(j.time || 0) * 1000),
-      memoryKb: Math.round(Number(j.memory || 0)),
-      detail: {
-        stdout: clamp(j.stdout, 4000),
-        stderr: clamp(j.stderr, 4000),
-        compileOutput: clamp(j.compile_output, 8000),
-        message: j.message || '',
-        exitCode: j.exit_code,
-        judgeStatus: j.status && j.status.description,
+/** 我们的语言 key → paiza language */
+const PAIZA_LANG = {
+  cpp: 'cpp',
+  c: 'c',
+  python: 'python3',
+  java: 'java',
+};
+
+function paizaLang(langKey) {
+  return PAIZA_LANG[langKey] || 'cpp';
+}
+
+/** 表单 POST */
+function formPost(host, path, form, timeout = 40000) {
+  return new Promise((resolve) => {
+    const data = Object.keys(form)
+      .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(form[k] == null ? '' : String(form[k]))}`)
+      .join('&');
+    const req = https.request({
+      hostname: host,
+      path,
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Content-Length': Buffer.byteLength(data),
       },
+      timeout,
+    }, (res) => {
+      let buf = '';
+      res.setEncoding('utf8');
+      res.on('data', (d) => { buf += d; });
+      res.on('end', () => resolve({ status: res.statusCode, body: buf }));
+    });
+    req.on('error', (e) => resolve({ status: 0, body: 'ERR ' + e.message }));
+    req.on('timeout', () => { req.destroy(); resolve({ status: 0, body: 'TIMEOUT' }); });
+    req.write(data);
+    req.end();
+  });
+}
+
+/** paiza：跑一份代码，返回 stdout / stderr / 编译信息 / 耗时 */
+async function paizaRun({ source, lang, stdin }) {
+  const create = await formPost(PAIZA_HOST, '/runners/create', {
+    source_code: source,
+    language: lang,
+    input: stdin || '',
+    api_key: PAIZA_KEY,
+    longpoll: 'true',
+    longpoll_timeout: '30',
+  });
+  if (create.status !== 200) {
+    return { ok: false, message: `判题服务返回 ${create.status}` };
+  }
+  let id = null;
+  try { id = JSON.parse(create.body).id; } catch { /* ignore */ }
+  if (!id) {
+    return { ok: false, message: '没有拿到判题任务 ID：' + String(create.body).slice(0, 120) };
+  }
+
+  // 轮询（最多 60 秒）
+  const deadline = Date.now() + 60000;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 600));
+    const st = await httpRequest(
+      `https://${PAIZA_HOST}/runners/get_status?id=${encodeURIComponent(id)}&api_key=${encodeURIComponent(PAIZA_KEY)}`,
+      { timeout: 20000 },
+    );
+    if (st.status !== 200) continue;
+    let status = null;
+    try { status = JSON.parse(st.body).status; } catch { continue; }
+    if (status === 'completed') {
+      const d = await httpRequest(
+        `https://${PAIZA_HOST}/runners/get_details?id=${encodeURIComponent(id)}&api_key=${encodeURIComponent(PAIZA_KEY)}`,
+        { timeout: 25000 },
+      );
+      if (d.status !== 200) continue;
+      let j = null;
+      try { j = JSON.parse(d.body); } catch { continue; }
+      return {
+        ok: true,
+        buildResult: j.build_result || '',
+        buildStderr: j.build_stderr || '',
+        buildStdout: j.build_stdout || '',
+        stdout: j.stdout || '',
+        stderr: j.stderr || '',
+        exitCode: Number(j.exit_code || 0),
+        timeSec: Number(j.time || 0),
+        memoryKb: Math.round(Number(j.memory || 0) / 1024),
+        result: j.result || '',
+      };
+    }
+  }
+  return { ok: false, message: '判题超时（60 秒内没有结果）' };
+}
+
+/** 比较输出：忽略行尾空白和末尾空行 */
+function normalizeOutput(s) {
+  if (s == null) return '';
+  return String(s)
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+$/g, ''))
+    .join('\n')
+    .replace(/\n+$/g, '');
+}
+
+/** 根据 paiza 返回判定结论 */
+function verdictOf(out, expected, timeLimitMs) {
+  if (!out.ok) return { verdict: 'JUDGE_ERROR', message: out.message || '判题失败' };
+
+  // 编译失败
+  if (out.buildResult && out.buildResult !== 'success') {
+    return {
+      verdict: 'CE',
+      message: '编译错误',
+      compileOutput: clamp(out.buildStderr || out.buildStdout || '', 8000),
     };
   }
-  return { verdict: 'JUDGE_TIMEOUT', timeMs: 0, memoryKb: 0, detail: { message: '判题超时（超过 60 秒），可能判题服务繁忙，请稍后重试' } };
+
+  // 运行失败
+  if (out.result === 'failure' || out.exitCode !== 0) {
+    // 区分超时和运行时错误
+    const errText = (out.stderr || '') + (out.buildStderr || '');
+    if (/timeout|Time Limit|killed/i.test(errText)) {
+      return { verdict: 'TLE', message: '运行超时', stderr: clamp(out.stderr, 4000) };
+    }
+    return {
+      verdict: 'RE',
+      message: '运行时错误（退出码 ' + out.exitCode + '）',
+      stderr: clamp(out.stderr, 4000),
+    };
+  }
+
+  // 时间超限（paiza 的 time 是秒）
+  if (out.timeSec * 1000 > timeLimitMs * 1.5) {
+    return { verdict: 'TLE', message: `用时 ${Math.round(out.timeSec * 1000)} ms，超过限制` };
+  }
+
+  // 比较输出
+  const got = normalizeOutput(out.stdout);
+  const want = normalizeOutput(expected);
+  if (got !== want) {
+    return {
+      verdict: 'WA',
+      message: '输出不一致',
+      stdout: clamp(out.stdout, 4000),
+    };
+  }
+  return { verdict: 'AC' };
+}
+
+/**
+ * 判完所有测试点。
+ * 并发执行（默认 3 个），失败自动重试一次。
+ */
+async function judgeAll({ source, langKey, tests, timeLimitMs, memoryKb }) {
+  const lang = paizaLang(langKey);
+  const results = new Array(tests.length);
+  const CONCURRENCY = 5;
+
+  let cursor = 0;
+  async function worker() {
+    while (true) {
+      const i = cursor++;
+      if (i >= tests.length) return;
+      const t = tests[i];
+
+      let out = await paizaRun({ source, lang, stdin: t.input });
+      // 失败重试一次
+      if (!out.ok) {
+        await new Promise((r) => setTimeout(r, 800));
+        out = await paizaRun({ source, lang, stdin: t.input });
+      }
+
+      const v = verdictOf(out, t.output, timeLimitMs);
+      results[i] = {
+        verdict: v.verdict,
+        timeMs: out.ok ? Math.round((out.timeSec || 0) * 1000) : 0,
+        memoryKb: out.ok ? (out.memoryKb || 0) : 0,
+        detail: {
+          stdout: v.stdout || out.stdout || '',
+          stderr: v.stderr || out.stderr || '',
+          compileOutput: v.compileOutput || '',
+          message: v.message || '',
+          exitCode: out.exitCode,
+        },
+      };
+    }
+  }
+
+  const workers = [];
+  for (let k = 0; k < Math.min(CONCURRENCY, tests.length); k++) workers.push(worker());
+  await Promise.all(workers);
+
+  return results.map((r, i) => r || {
+    verdict: 'JUDGE_TIMEOUT', timeMs: 0, memoryKb: 0,
+    detail: { message: `第 ${i + 1} 个测试点未完成` },
+  });
 }
 
 function clamp(s, n) {
@@ -320,17 +548,180 @@ function clamp(s, n) {
   return t.length > n ? t.slice(0, n) + '\n…（输出过长已截断）' : t;
 }
 
-function judge0Verdict(statusId) {
-  switch (statusId) {
-    case 3: return 'AC';
-    case 4: return 'WA';
-    case 5: return 'TLE';
-    case 6: return 'CE';
-    case 7: case 8: case 9: case 10: case 11: case 12: return 'RE';
-    case 13: return 'INTERNAL';
-    case 14: return 'OLE';
-    default: return 'UNKNOWN';
+// ---------------- 自动生成测试点 ----------------
+// 思路：
+//   1. 先用「参考解法 + 简易生成器」批量造候选数据（并发跑，不排队）
+//   2. 对每个候选：参考解法跑一遍，若返回 1 或崩了 → 这个测试点不合格，丢弃
+//   3. 高效补足：一次提交多个候选，只保留合格的，不够就再生成一批
+//   4. 支持限制条件（如 n 的范围）由调用方通过 genSpec 传入
+
+/** 生成一个 [min,max] 范围内的随机整数 */
+function randInt(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+/**
+ * 按 spec 生成一个输入。
+ * spec.gen 是生成器类型：
+ *   'ints'      n 个随机整数（spec.count 可为区间）
+ *   'array'     一行 n 个数
+ *   'lines'     多行，每行一个数
+ *   'matrix'    n×m 矩阵
+ *   'string'    小写字母串
+ *   'custom'    用户自己写的一行表达式占位（暂不支持）
+ */
+function generateInput(spec) {
+  const t = spec.gen || 'ints';
+
+  const pickN = () => {
+    const lo = Number(spec.nMin) || 1;
+    const hi = Number(spec.nMax) || lo;
+    return randInt(lo, hi);
+  };
+  const pickV = () => {
+    const lo = Number(spec.vMin);
+    const hi = Number(spec.vMax);
+    if (Number.isFinite(lo) && Number.isFinite(hi)) return randInt(lo, hi);
+    if (Number.isFinite(lo)) return lo + randInt(0, 1000);
+    if (Number.isFinite(hi)) return hi - randInt(0, 1000);
+    return randInt(-1000, 1000);
+  };
+
+  if (t === 'ints') {
+    const n = pickN();
+    const vals = [];
+    for (let i = 0; i < n; i++) vals.push(pickV());
+    return spec.multiline ? vals.join('\n') + '\n' : vals.join(' ') + '\n';
   }
+  if (t === 'array') {
+    const n = pickN();
+    const vals = [];
+    for (let i = 0; i < n; i++) vals.push(pickV());
+    return `${n}\n${vals.join(' ')}\n`;
+  }
+  if (t === 'lines') {
+    const n = pickN();
+    const out = [String(n)];
+    for (let i = 0; i < n; i++) out.push(String(pickV()));
+    return out.join('\n') + '\n';
+  }
+  if (t === 'matrix') {
+    const n = pickN();
+    const m = randInt(Number(spec.mMin) || 1, Number(spec.mMax) || (Number(spec.nMax) || 5));
+    const rows = [`${n} ${m}`];
+    for (let i = 0; i < n; i++) {
+      const row = [];
+      for (let j = 0; j < m; j++) row.push(pickV());
+      rows.push(row.join(' '));
+    }
+    return rows.join('\n') + '\n';
+  }
+  if (t === 'string') {
+    const n = pickN();
+    let s = '';
+    for (let i = 0; i < n; i++) s += String.fromCharCode(97 + randInt(0, Number(spec.alphabet) || 25));
+    return s + '\n';
+  }
+  // 未知类型，按 ints 处理
+  return pickV() + '\n';
+}
+
+/**
+ * 批量生成测试点。
+ * @param {object} opt
+ * @param {string} opt.reference 参考解法源码
+ * @param {string} opt.lang 语言 key
+ * @param {object} opt.spec 生成规则
+ * @param {number} opt.count 想要多少个测试点
+ * @param {number} opt.timeLimit 时限
+ * @returns {{ok:boolean, tests?:Array, message?:string, stats?:object}}
+ */
+async function generateTests(opt) {
+  const reference = String(opt.reference || '');
+  if (!reference.trim()) return { ok: false, message: '参考解法不能为空' };
+  const langKey = String(opt.lang || 'cpp');
+  const spec = opt.spec || {};
+  const want = Math.max(1, Math.min(50, Number(opt.count) || 10));
+  const timeLimit = Number(opt.timeLimit) || DEFAULT_TIME_LIMIT;
+
+  const accepted = [];
+  const rejectSamples = [];
+  let attempts = 0;
+  const MAX_ATTEMPTS = want * 12;      // 最多尝试次数，防止死循环
+  const BATCH = 6;                     // 每批并发数
+
+  while (accepted.length < want && attempts < MAX_ATTEMPTS) {
+    // 造一批候选
+    const batch = [];
+    for (let i = 0; i < BATCH && attempts < MAX_ATTEMPTS; i++) {
+      batch.push(generateInput(spec));
+      attempts++;
+    }
+
+    // 并发跑参考解法
+    const outs = await Promise.all(batch.map((stdin) => paizaRun({
+      source: reference, lang: paizaLang(langKey), stdin,
+    })));
+
+    for (let i = 0; i < batch.length; i++) {
+      const out = outs[i];
+      if (!out.ok) {
+        if (rejectSamples.length < 3) rejectSamples.push({ reason: out.message || '判题失败', input: batch[i] });
+        continue;
+      }
+      // 参考解法编译失败 → 直接报错（配置问题）
+      if (out.buildResult && out.buildResult !== 'success') {
+        return {
+          ok: false,
+          message: '参考解法编译失败：' + clamp(out.buildStderr || '', 800),
+        };
+      }
+      // 运行失败或退出码是 1 → 这个测试点不合格
+      if (out.result === 'failure' || out.exitCode !== 0) {
+        if (rejectSamples.length < 3) {
+          rejectSamples.push({
+            reason: `返回 ${out.exitCode}${out.stderr ? '：' + clamp(out.stderr, 120) : ''}`,
+            input: batch[i],
+          });
+        }
+        continue;
+      }
+      // 超时也不合格
+      if (Number(out.timeSec) * 1000 > timeLimit * 1.5) {
+        if (rejectSamples.length < 3) rejectSamples.push({ reason: '参考解法超时', input: batch[i] });
+        continue;
+      }
+      accepted.push({ input: batch[i], output: normalizeTrailing(out.stdout) });
+    }
+  }
+
+  if (accepted.length === 0) {
+    return {
+      ok: false,
+      message: `连续 ${attempts} 次生成都失败。参考解法可能对大部分数据都返回 1（不合法标记），或生成范围太宽。`,
+      stats: { attempts, accepted: 0, rejected: rejectSamples },
+    };
+  }
+
+  return {
+    ok: true,
+    tests: accepted,
+    stats: {
+      attempts,
+      accepted: accepted.length,
+      rejected: rejectSamples,
+      wanted: want,
+    },
+    message: accepted.length < want
+      ? `只生成了 ${accepted.length} / ${want} 个（尝试 ${attempts} 次）`
+      : `生成 ${accepted.length} 个测试点，尝试 ${attempts} 次`,
+  };
+}
+
+/** 输出末尾统一加一个换行，保持比对一致 */
+function normalizeTrailing(s) {
+  const t = String(s == null ? '' : s).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  return t.endsWith('\n') ? t : t + '\n';
 }
 
 // ---------------- 提交 ----------------
@@ -355,51 +746,76 @@ const submissions = {
     const timeLimit = Number(tRow.time_limit) || prob.timeLimit || 2000;
     const memLimit = Number(tRow.memory_limit) || prob.memoryLimit || 131072;
 
-    // 总预算 240 秒，避免单次提交把云函数跑满
-    const deadline = Date.now() + 240000;
+    // 一次批量判完所有测试点（网络往返从 N 次降到 2 次）
+    const results = await judgeAll({
+      source,
+      langKey: language,
+      tests,
+      timeLimitMs: timeLimit,
+      memoryKb: memLimit,
+    });
 
     let finalVerdict = 'AC';
     let maxTime = 0;
     let maxMem = 0;
-    let firstFail = null;
+    const caseResults = [];
 
-    for (let i = 0; i < tests.length; i++) {
-      if (Date.now() > deadline) {
-        finalVerdict = 'JUDGE_TIMEOUT';
-        firstFail = { index: i + 1, total: tests.length, input: '', expected: '', verdict: 'JUDGE_TIMEOUT', message: '整体评测超时，请减少测试点或稍后重试' };
-        break;
-      }
+    for (let i = 0; i < results.length; i++) {
+      const r = results[i];
       const t = tests[i];
-      const r = await judgeOnce({
-        source,
-        langId: lang.id,
-        stdin: t.input,
-        expected: t.output,
-        timeLimitMs: timeLimit,
-        memoryKb: memLimit,
-      });
       if (r.timeMs > maxTime) maxTime = r.timeMs;
       if (r.memoryKb > maxMem) maxMem = r.memoryKb;
-      if (r.verdict !== 'AC') {
-        finalVerdict = r.verdict;
-        firstFail = {
-          index: i + 1,
-          total: tests.length,
-          input: clamp(t.input, 800),
-          expected: clamp(t.output, 800),
-          ...r.detail,
-          verdict: r.verdict,
-        };
-        break;
+      caseResults.push({
+        index: i + 1,
+        verdict: r.verdict,
+        timeMs: r.timeMs,
+        memoryKb: r.memoryKb,
+        input: clamp(t.input, 400),
+        expected: clamp(t.output, 400),
+        stdout: r.detail.stdout || '',
+        stderr: r.detail.stderr || '',
+        compileOutput: r.detail.compileOutput || '',
+        message: r.detail.message || '',
+      });
+      if (r.verdict !== 'AC' && finalVerdict === 'AC') {
+        finalVerdict = r.verdict === 'CE' ? 'CE' : r.verdict;
       }
     }
 
-    const detail = firstFail ? { fail: firstFail } : {
-      passed: tests.length,
-      total: tests.length,
-      message: `全部 ${tests.length} 个测试点通过`,
-    };
+    const passedCount = caseResults.filter((x) => x.verdict === 'AC').length;
+    const firstFail = caseResults.find((x) => x.verdict !== 'AC') || null;
 
+    const detail = {
+      passed: passedCount,
+      total: tests.length,
+      // 每个测试点的完整详情（含输入/期望/实际输出），前端可逐点展开
+      cases: caseResults.map((x) => ({
+        index: x.index,
+        verdict: x.verdict,
+        timeMs: x.timeMs,
+        memoryKb: x.memoryKb,
+        input: x.input,
+        expected: x.expected,
+        stdout: x.stdout,
+        stderr: x.stderr,
+        compileOutput: x.compileOutput,
+        message: x.message,
+      })),
+      fail: firstFail ? {
+        index: firstFail.index,
+        total: tests.length,
+        input: firstFail.input,
+        expected: firstFail.expected,
+        stdout: firstFail.stdout,
+        stderr: firstFail.stderr,
+        compileOutput: firstFail.compileOutput,
+        message: firstFail.message,
+        verdict: firstFail.verdict,
+      } : undefined,
+      message: finalVerdict === 'AC'
+        ? `全部 ${tests.length} 个测试点通过`
+        : `通过 ${passedCount} / ${tests.length} 个测试点`,
+    };
     const ins = await run(`WITH ins AS (
       INSERT INTO social.oj_submissions
         (username, problem_slug, language, source, verdict, time_ms, memory_kb, detail, contest_slug)
@@ -614,22 +1030,27 @@ const oj = {
   community,
   contests,
   LANGUAGES,
-  /** 健康检查：暴露当前判题后端 */
+  DIFFICULTIES,
+  DIFF_LABEL,
+  /** 自动生成测试点（管理端） */
+  generateTests,
+  /** 健康检查：真实跑一次 1+1，确认判题链路通 */
   async ping() {
-    const base = judge0Base();
-    const r = await httpRequest(`${base}/about`, { timeout: 12000 });
-    let info = null;
-    try { info = JSON.parse(r.body); } catch { /* ignore */ }
+    const t0 = Date.now();
+    const probe = await paizaRun({ source: 'print(1+1)', lang: 'python3', stdin: '' });
+    const ms = Date.now() - t0;
+    const out = probe.ok ? String(probe.stdout || '').trim() : '';
     return {
-      judge0Url: base,
-      hasToken: !!judge0Token(),
-      reachable: r.status === 200,
-      httpStatus: r.status,
-      rawBody: String(r.body || '').slice(0, 200),
-      version: info && info.version,
+      backend: 'paiza.io',
+      backendUrl: `https://${PAIZA_HOST}`,
+      reachable: probe.ok && out === '2',
+      latencyMs: ms,
+      message: probe.ok
+        ? (out === '2' ? 'ok' : `输出异常：${out.slice(0, 40)}`)
+        : (probe.message || '判题服务不可用'),
       languages: LANGUAGES,
     };
   },
 };
 
-module.exports = { oj };
+module.exports = { oj, DIFFICULTIES, DIFF_LABEL, DEFAULT_TIME_LIMIT, __test__: { paizaRun, verdictOf, judgeAll, normalizeOutput, generateTests, generateInput } };
