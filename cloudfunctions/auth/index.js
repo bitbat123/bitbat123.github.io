@@ -8,6 +8,8 @@ const { admins, feedback } = require('./feedback.js');
 const { games } = require('./customGames.js');
 const { friends, groups } = require('./friends.js');
 const { oj } = require('./oj.js');
+const { pf } = require('./pathforge.js');
+const contestSeed = require('./contestSeed.js');
 const { tiers, aiQuota, publishQuota, TIER_LABEL, isAdminTier, isSuperTier } = require('./tiers.js');
 const { publicList: aiModelList, get: aiModelGet } = require('./models.js');
 
@@ -708,7 +710,10 @@ async function dispatchSocial(event, secret) {
         return {
           ok: true, list,
           languages: oj.LANGUAGES,
-          difficulties: oj.DIFFICULTIES.map((d) => ({ key: d, label: oj.DIFF_LABEL[d] })),
+          difficulties: oj.DIFF_BANDS.map((b) => ({
+            key: b.key, label: b.label, color: b.color,
+            min: b.min, max: b.max,
+          })),
           perm,
         };
       } catch (e) { return { ok: false, message: e.message }; }
@@ -719,6 +724,19 @@ async function dispatchSocial(event, secret) {
         const perm = ojPerm(tier);
         const p = await oj.problems.get(String(event.slug || ''), perm.canHash);
         return { ok: true, problem: p, perm };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'ojContestPool': {
+      try {
+        const perm = ojPerm(await tiers.of(me));
+        if (!perm.canHash) return { ok: false, message: '需要管理员权限' };
+        return { ok: true, list: await oj.problems.contestPool() };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'ojSeedContest': {
+      try {
+        if (!isSuperTier(await tiers.of(me))) return { ok: false, message: '需要超级管理员权限' };
+        return await contestSeed.seed({});
       } catch (e) { return { ok: false, message: e.message }; }
     }
     case 'ojProblemSave': {
@@ -736,6 +754,84 @@ async function dispatchSocial(event, secret) {
         const perm = ojPerm(await tiers.of(me));
         await oj.problems.remove(String(event.slug || ''), perm);
         return { ok: true };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'pfCreate': {
+      try {
+        const r = await pf.create({ username: me, levelId: String(event.levelId || 'l1') });
+        return r;
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'pfJoin': {
+      try {
+        const r = await pf.join({ username: me, code: String(event.code || '') });
+        return r;
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'pfSync': {
+      try {
+        const r = await pf.sync({
+          username: me,
+          code: String(event.code || ''),
+          state: event.state || null,
+          spawns: Array.isArray(event.spawns) ? event.spawns : [],
+          paused: typeof event.paused === 'boolean' ? event.paused : undefined,
+          winner: event.winner ? String(event.winner) : '',
+          status: event.status ? String(event.status) : '',
+          levelId: event.levelId ? String(event.levelId) : '',
+        });
+        return r;
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'pfGet': {
+      try {
+        return await pf.get({ username: me, code: String(event.code || '') });
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'pfLeave': {
+      try {
+        return await pf.leave({ username: me, code: String(event.code || '') });
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'ojRun': {
+      try {
+        if (!me) return { ok: false, message: '请先登录后再自测' };
+        const r = await oj.submissions.run({
+          username: me,
+          language: String(event.language || 'cpp'),
+          source: String(event.source || ''),
+          input: String(event.input == null ? '' : event.input),
+          timeLimit: Number(event.timeLimit) || 1000,
+        });
+        return r;
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'ojApplyScores': {
+      try {
+        if (!isSuperTier(await tiers.of(me))) return { ok: false, message: '需要超级管理员权限' };
+        const r = await oj.applyScores(event.scores || {});
+        return { ok: true, ...r };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'ojMigrateDifficulty': {
+      try {
+        if (!isSuperTier(await tiers.of(me))) return { ok: false, message: '需要超级管理员权限' };
+        const r = await oj.migrateDifficulty();
+        return { ok: true, ...r };
+      } catch (e) { return { ok: false, message: e.message }; }
+    }
+    case 'ojGenerateOutputs': {
+      try {
+        const perm = ojPerm(await tiers.of(me));
+        if (!perm.canHash && !perm.canCreateC) {
+          return { ok: false, message: '你当前等级不能生成测试点' };
+        }
+        const r = await oj.generateOutputs({
+          reference: String(event.reference || ''),
+          lang: String(event.language || 'cpp'),
+          inputs: Array.isArray(event.inputs) ? event.inputs.map((x) => String(x)) : [],
+        });
+        return r;
       } catch (e) { return { ok: false, message: e.message }; }
     }
     case 'ojInferVars': {
@@ -883,7 +979,7 @@ exports.main = async (event = {}) => {
       'ojSubmit', 'ojMySubmissions', 'ojProblemSubmissions', 'ojSubmission',
       'ojRanking', 'ojSolutions', 'ojAddSolution', 'ojLikeSolution',
       'ojComments', 'ojAddComment', 'ojContests', 'ojContestCreate', 'ojContestBoard',
-      'ojGenerateTests', 'ojInferVars',
+      'ojGenerateTests', 'ojGenerateOutputs', 'ojMigrateDifficulty', 'ojApplyScores', 'ojInferVars', 'ojRun', 'ojContestPool', 'ojSeedContest', 'pfCreate', 'pfJoin', 'pfSync', 'pfGet', 'pfLeave',
     ]);
     if (socialActions.has(event.action)) {
       return await handleSocial(event, secret);

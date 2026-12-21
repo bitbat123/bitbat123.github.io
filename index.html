@@ -10,5 +10,14 @@
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
     <script src="./ui-studio.js" defer></script>
+<script>
+  // 注册 Service Worker：装好一次后，后续访问直接读本地缓存
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function () {});
+    });
+  }
+</script>
+
 </body>
 </html>
