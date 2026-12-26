@@ -56,7 +56,7 @@ export const GAMES = [
     id: 'ai',
     name: 'AI 对话',
     icon: '🤖',
-    tagline: '20 个模型可选，按点数计费。白银用户及以上可用。',
+    tagline: '13 个模型可选，按点数计费。白银用户及以上可用。',
     tags: ['AI', '对话'],
     href: '/games/ai/',
     legacy: '/class-sim/ai/',

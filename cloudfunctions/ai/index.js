@@ -178,8 +178,8 @@ exports.main = async (event = {}) => {
     }
 
     // 前端可以传三种东西：
-    //   1. 内部 id（bb20high）      → 查表拿真实模型名 + effort
-    //   2. 真实模型名（deepseek-v4.1-flash-eco） → 直接用
+    //   1. 内部 id（bb25pro）      → 查表拿真实模型名 + effort
+    //   2. 真实模型名（deepseek-v4.1-flash-1214） → 直接用
     //   3. 真实模型名 + effort 字段 → 直接用
     const { get: modelGet, MODELS } = require('./models.js');
     let modelName = String(event.model || '').trim();
