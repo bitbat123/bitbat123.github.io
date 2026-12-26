@@ -26,7 +26,7 @@
       /* 右下角聊天按钮：加大、加亮、上移，避免遮挡页面内容 */
       '#dsh-chat-btn{position:fixed;right:22px;bottom:22px;z-index:2147483000;display:flex;align-items:center;gap:8px;',
       'padding:13px 20px;border-radius:999px;text-decoration:none;background:linear-gradient(135deg,#06b6d4,#8b5cf6);',
-      "color:#fff;font:700 15px/1 'Segoe UI','Microsoft YaHei',system-ui,sans-serif;box-shadow:0 8px 26px rgba(6,182,212,.55),0 0 0 1px rgba(255,255,255,.12) inset;",
+      "color:#fff;font:700 15px/1 'Noto Sans SC','Segoe UI','Microsoft YaHei',system-ui,sans-serif;box-shadow:0 8px 26px rgba(6,182,212,.55),0 0 0 1px rgba(255,255,255,.12) inset;",
       'transition:transform .15s ease,box-shadow .15s ease;letter-spacing:.3px}',
       '#dsh-chat-btn:hover{transform:translateY(-3px);box-shadow:0 12px 34px rgba(139,92,246,.7)}',
       '#dsh-chat-btn .dsh-ico{font-size:19px}',
@@ -37,7 +37,7 @@
       '@keyframes dshPulse{0%,100%{box-shadow:0 8px 26px rgba(6,182,212,.55)}50%{box-shadow:0 10px 34px rgba(239,68,68,.9)}}',
       /* 顶部横幅 */
       '#dsh-chat-banner{position:fixed;top:0;left:0;right:0;z-index:2147483001;display:flex;align-items:center;justify-content:center;gap:10px;',
-      "padding:11px 18px;background:linear-gradient(90deg,#7c3aed,#0ea5e9);color:#fff;font:700 14px/1.4 'Segoe UI','Microsoft YaHei',system-ui,sans-serif;",
+      "padding:11px 18px;background:linear-gradient(90deg,#7c3aed,#0ea5e9);color:#fff;font:700 14px/1.4 'Noto Sans SC','Segoe UI','Microsoft YaHei',system-ui,sans-serif;",
       'cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.45);transform:translateY(-100%);transition:transform .28s ease}',
       '#dsh-chat-banner.show{transform:none}',
       '#dsh-chat-banner .dsh-badge{background:#ef4444;color:#fff;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:800}',

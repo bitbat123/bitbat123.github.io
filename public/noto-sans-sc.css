@@ -1,0 +1,18 @@
+/* ============================================================
+   全站统一字体：Noto Sans SC（Google Fonts）
+   字体文件由 index.html 里的 Google Fonts <link> 加载。
+   代码块、代码编辑器保持等宽字体，不受此文件影响。
+   ============================================================ */
+
+html,
+body {
+  font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, 'Segoe UI', sans-serif !important;
+}
+
+/* 表单控件默认不继承字体，这里统一为 Noto（内联等宽字体的输入框仍以各自为准） */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}

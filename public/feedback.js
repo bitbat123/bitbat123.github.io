@@ -23,7 +23,7 @@
         display: flex; align-items: center; gap: 8px;
         padding: 13px 20px; border-radius: 999px; border: none; cursor: pointer;
         background: linear-gradient(135deg, #f59e0b, #ec4899); color: #fff;
-        font: 700 15px/1 'Segoe UI','Microsoft YaHei',system-ui,sans-serif;
+        font: 700 15px/1 'Noto Sans SC','Segoe UI','Microsoft YaHei',system-ui,sans-serif;
         box-shadow: 0 8px 26px rgba(245,158,11,.55), 0 0 0 1px rgba(255,255,255,.12) inset;
         transition: transform .15s ease, box-shadow .15s ease; letter-spacing: .3px;
       }
@@ -41,7 +41,7 @@
         background: #0f172a; color: #e2e8f0; border: 1px solid rgba(148,163,184,.25);
         border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 8px;
         box-shadow: 0 12px 40px rgba(0,0,0,.6);
-        font: 13px/1.5 'Segoe UI','Microsoft YaHei',system-ui,sans-serif;
+        font: 13px/1.5 'Noto Sans SC','Segoe UI','Microsoft YaHei',system-ui,sans-serif;
       }
       #dsh-feedback-panel h3 { margin: 0; font-size: 15px; display: flex; justify-content: space-between; align-items: center; }
       #dsh-feedback-panel textarea, #dsh-feedback-panel input {

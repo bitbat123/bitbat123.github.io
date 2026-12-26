@@ -14,11 +14,13 @@
   var FAB_ID = 'hub-ui-fab';
   var PANEL_ID = 'hub-ui-panel';
 
+  // 全站统一字体：Noto Sans SC（Google Fonts）——四个选项都指向它
+  var NOTO_SANS_SC = "'Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif";
   var FONTS = {
-    sans: "'Segoe UI','PingFang SC','Microsoft YaHei',system-ui,sans-serif",
-    serif: "Georgia,'Times New Roman','Songti SC',SimSun,serif",
-    mono: "'JetBrains Mono','Cascadia Code',Consolas,monospace",
-    system: "system-ui,-apple-system,'Segoe UI',sans-serif",
+    sans: NOTO_SANS_SC,
+    serif: NOTO_SANS_SC,
+    mono: NOTO_SANS_SC,
+    system: NOTO_SANS_SC,
   };
 
   // 10 套预设：dark 决定文字/面板对比方向
