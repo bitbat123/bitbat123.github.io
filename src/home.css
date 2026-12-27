@@ -61,7 +61,7 @@ html:not([data-theme="classic"]) body {
 /* 顶栏 */
 .nd .top {
   height: 62px; border-bottom: 1px solid var(--line); background: var(--paper);
-  display: flex; align-items: center; gap: 20px;
+  display: flex; align-items: center; gap: 14px;
   padding: 0 clamp(14px, 4vw, 54px); position: sticky; top: 0; z-index: 30;
 }
 .nd .mark {
@@ -71,10 +71,10 @@ html:not([data-theme="classic"]) body {
 }
 .nd .site-name { font-weight: 850; font-size: 16px; white-space: nowrap; }
 .nd .site-name small { display: block; font-size: 10px; color: var(--muted); font-weight: 500; }
-.nd .top nav { display: flex; gap: 3px; margin-left: 16px; overflow: visible; }
+.nd .top nav { display: flex; gap: 2px; margin-left: 6px; overflow: visible; }
 .nd .top nav button {
   border: 0; background: transparent; color: var(--muted);
-  padding: 8px 10px; border-radius: 8px; white-space: nowrap;
+  padding: 7px 8px; border-radius: 8px; white-space: nowrap; font-size: 13px;
 }
 .nd .top nav button:hover, .nd .top nav button.on { background: var(--soft); color: var(--accent); font-weight: 750; }
 .nd .top-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }

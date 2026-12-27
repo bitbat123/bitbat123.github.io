@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import AuthPanel from './components/AuthPanel.jsx';
 import DeleteAccountDialog from './components/DeleteAccountDialog.jsx';
 import ChatSidebar from './components/ChatSidebar.jsx';
@@ -34,19 +34,7 @@ export default function NewSite({
   logout,
 }) {
   const [showSkins, setShowSkins] = useState(false);
-  const [groupOpen, setGroupOpen] = useState(false);
   const [recent, setRecent] = useState(readRecent);
-  const groupRef = useRef(null);
-
-  // 点外面关闭分类菜单
-  useEffect(() => {
-    if (!groupOpen) return;
-    const onDown = (e) => {
-      if (groupRef.current && !groupRef.current.contains(e.target)) setGroupOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, [groupOpen]);
 
   const loggedIn = !!(user || guest);
   const lockedOf = (g) => !!(g && g.minTier && (TIER_RANK[tier] ?? 5) > (TIER_RANK[g.minTier] ?? 5));
@@ -78,22 +66,25 @@ export default function NewSite({
       {loggedIn && (
         <nav>
           <button className="on" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>主页</button>
-          <div className={`nav-group ${groupOpen ? 'open' : ''}`} ref={groupRef}>
-            <button type="button" onClick={() => setGroupOpen((v) => !v)}>
-              游戏分类 <span className="nav-arrow">▾</span>
-            </button>
-            <div className="nav-menu">
-              {CATEGORIES.map((c) => (
-                <button
-                  key={c.id}
-                  onClick={() => { setGroupOpen(false); scrollTo(`cat-${c.id}`); }}
-                >
-                  {c.name}
-                  <small>{c.games.map((id) => getGame(id)?.name).filter(Boolean).join(' · ')}</small>
-                </button>
-              ))}
+          {CATEGORIES.map((c) => (
+            <div className="nav-group" key={c.id}>
+              <button type="button" onClick={() => scrollTo(`cat-${c.id}`)}>
+                {c.name} <span className="nav-arrow">▾</span>
+              </button>
+              <div className="nav-menu">
+                {c.games.map((id) => {
+                  const g = getGame(id);
+                  if (!g) return null;
+                  return (
+                    <button key={id} onClick={() => goGame(g)} title={g.tagline}>
+                      {g.name}
+                      <small>{SHORT[id] || ''}</small>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          ))}
           {user && <button onClick={() => setShowFeedback(true)}>反馈</button>}
           {user && <button onClick={() => setShowChat(true)}>聊天室</button>}
           {user && isAdmin && <button onClick={() => setShowAdminPanel(true)}>管理</button>}
