@@ -10,11 +10,25 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@100..900&display=swap" media="print" onload="this.media='all'" />
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@100..900&display=swap" /></noscript>
     <link rel="stylesheet" href="./noto-sans-sc.css" />
+    <script>
+      // 先应用皮肤（五套 design 皮肤 + 第六套 classic 旧首页）
+      (function () {
+        var s = 'paper';
+        try { s = localStorage.getItem('school-game-skin') || 'paper'; } catch (e) {}
+        document.documentElement.setAttribute('data-theme', s);
+        // 「原版」旧首页需要 ui-studio 的外观引擎，其它皮肤不加载它（避免它的全局样式串味）
+        if (s === 'classic') {
+          var el = document.createElement('script');
+          el.src = './ui-studio.js';
+          el.defer = true;
+          document.head.appendChild(el);
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
-    <script src="./ui-studio.js" defer></script>
 <script>
   // 注册 Service Worker：装好一次后，后续访问直接读本地缓存
   if ('serviceWorker' in navigator) {

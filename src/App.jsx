@@ -1,28 +1,28 @@
 import React, { useEffect, useState } from 'react';
-import { GAMES } from './games.js';
-import AuthPanel from './components/AuthPanel.jsx';
-import AdminPanel from './components/AdminPanel.jsx';
-import MemberList from './components/MemberList.jsx';
-import DeleteAccountDialog from './components/DeleteAccountDialog.jsx';
-import ChatSidebar from './components/ChatSidebar.jsx';
-import FeedbackPanel from './components/FeedbackPanel.jsx';
-import AdminManager from './components/AdminManager.jsx';
-import CustomGamesSection from './components/CustomGamesSection.jsx';
-import TierBadge, { TIER_RANK, TIER_LABEL } from './components/TierBadge.jsx';
 import { callAuth, getToken, clearToken, saveUser } from './cloud.js';
-
-// 管理员用户名（与云函数中的常量保持一致）
-const ADMIN_USERNAME = 'bitbat';
+import { readSkin, applySkin } from './skins.js';
+import NewSite from './NewSite.jsx';
+import ClassicSite from './ClassicSite.jsx';
 
 /**
- * 首页流程：
- * - 默认先显示登录页（登录 / 注册 / 免登录游玩）；
- * - 登录成功（或选择免登录游玩）后进入游戏列表；
- * - 游客只能玩单机，登录用户以后可解锁联机。
+ * 主页入口
+ * - 五套 design 皮肤（NewSite）+ 第六套「原版」旧首页（ClassicSite）
+ * - 登录 / 游客 / 管理员 / 点数 / 反馈 / 聊天室 等状态在这里统一管理
  */
 export default function App() {
+  const [skin, setSkin] = useState(readSkin);
   const [user, setUser] = useState(null);      // { username } | null
-  const [guest, setGuest] = useState(false);   // 是否选择了免登录游玩
+  // 游客状态放进 sessionStorage：换皮肤会刷新一次页面，刷新后别把游客踢回登录页
+  const [guest, setGuestRaw] = useState(() => {
+    try { return sessionStorage.getItem('hub-guest') === '1'; } catch { return false; }
+  });
+  const setGuest = (v) => {
+    setGuestRaw(v);
+    try {
+      if (v) sessionStorage.setItem('hub-guest', '1');
+      else sessionStorage.removeItem('hub-guest');
+    } catch { /* 忽略 */ }
+  };
   const [checking, setChecking] = useState(true);
   const [showDelete, setShowDelete] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -54,224 +54,29 @@ export default function App() {
 
   const logout = () => { clearToken(); saveUser(''); setUser(null); setGuest(false); setIsAdmin(false); };
 
+  const changeSkin = (id) => {
+    if (id === skin) return;
+    applySkin(id);
+    setSkin(id);
+    // classic 需要加载 ui-studio，其它皮肤要卸掉它的全局样式 —— 刷新最稳
+    window.location.reload();
+  };
+
   if (checking) {
-    return <div className="home"><p className="muted center">加载中…</p></div>;
+    return <div style={{ padding: 48, textAlign: 'center' }}>加载中…</div>;
   }
 
-  // 未登录且未选择游客：显示登录页
-  if (!user && !guest) {
-    return (
-      <div className="home">
-        <header className="home-hero">
-          <div className="home-logo">🎮</div>
-          <h1>中预三班游戏&amp;工具盒</h1>
-        </header>
-        <AuthPanel
-          onLogin={(u) => setUser(u)}
-          onGuest={() => setGuest(true)}
-        />
+  const ctx = {
+    skin, changeSkin,
+    user, guest, isAdmin, tier,
+    setUser, setGuest,
+    showDelete, setShowDelete,
+    showFeedback, setShowFeedback,
+    showChat, setShowChat,
+    showAdminPanel, setShowAdminPanel,
+    logout,
+  };
 
-      <footer className="home-foot">© 中预三班 · 由Bitbat搭建</footer>
-      </div>
-    );
-  }
-
-  // 已登录或游客：显示游戏列表
-  // 已登录或游客：顶栏 + 游戏网格
-  return (
-    <div className="home">
-      {/* 顶栏：账号 / 管理入口 / 快捷按钮 全放这里 */}
-      <header className="topbar-rich">
-        <div className="tb-brand">
-          <span className="tb-logo">🎮</span>
-          <div>
-            <div className="tb-title">中预三班游戏&amp;工具盒</div>
-            <div className="tb-sub">游戏 · 工具 · 学习</div>
-          </div>
-        </div>
-
-        <nav className="tb-actions">
-          {user && (
-            <button className="tb-btn" onClick={() => setShowFeedback(true)} title="反馈与建议">
-              📮 反馈
-            </button>
-          )}
-          {user && (
-            <button className="tb-btn" onClick={() => setShowChat(true)} title="聊天室">
-              💬 聊天室
-            </button>
-          )}
-          {user && isAdmin && (
-            <button
-              className={`tb-btn admin ${showAdminPanel ? 'on' : ''}`}
-              onClick={() => setShowAdminPanel((v) => !v)}
-              title="管理面板"
-            >
-              🛠 管理
-            </button>
-          )}
-          <button
-            className="tb-btn"
-            onClick={() => window.HubUI && window.HubUI.open()}
-            title="外观工坊（Alt+T）"
-          >
-            🎨 外观
-          </button>
-        </nav>
-
-        <div className="tb-account">
-          {user ? (
-            <>
-              <span className="tb-user">
-                {user.username} <TierBadge tier={tier} short size="small" />
-              </span>
-              {user.username !== ADMIN_USERNAME && (
-                <button className="tb-btn danger" onClick={() => setShowDelete(true)}>注销</button>
-              )}
-              <button className="tb-btn" onClick={logout}>退出</button>
-            </>
-          ) : (
-            <>
-              <span className="tb-guest">游客：仅可玩单机</span>
-              <button className="tb-btn" onClick={() => setGuest(false)}>去登录</button>
-            </>
-          )}
-        </div>
-      </header>
-
-      {showDelete && user && (
-        <DeleteAccountDialog
-          username={user.username}
-          onCancel={() => setShowDelete(false)}
-          onDone={() => { clearToken(); setUser(null); setGuest(false); setShowDelete(false); }}
-        />
-      )}
-
-      {/* 管理面板：点顶栏按钮打开 */}
-      {user && isAdmin && showAdminPanel && (
-        <div className="admin-modal" onClick={() => setShowAdminPanel(false)}>
-          <div className="admin-modal-body" onClick={(e) => e.stopPropagation()}>
-            <div className="am-head">
-              <h2>🛠 管理面板</h2>
-              <button className="tb-btn" onClick={() => setShowAdminPanel(false)}>关闭</button>
-            </div>
-            <div className="am-scroll">
-              <AdminManager me={user.username} />
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* KPI 概览 */}
-      <div className="hub-kpi">
-        <div className="kpi-card">
-          <div className="kpi-label">可用工具</div>
-          <div className="kpi-value">{GAMES.length}<small> 个</small></div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">当前身份</div>
-          <div className="kpi-value" style={{ fontSize: 16 }}>
-            <TierBadge tier={tier} short size="small" />
-          </div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">自定义外观</div>
-          <div className="kpi-value" style={{ fontSize: 16 }}>
-            <span className="kpi-dot" style={{ background: 'var(--ui-accent, #8b5cf6)' }} />
-            可实时调整
-          </div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">快捷键</div>
-          <div className="kpi-value" style={{ fontSize: 14, fontWeight: 600 }}>Alt + T</div>
-        </div>
-      </div>
-
-      {/* 中间：游戏网格（最大区域） */}
-      <main className="home-grid home-grid-wide">
-        {GAMES.map((g) => {
-          const locked = g.minTier && (TIER_RANK[tier] ?? 5) > (TIER_RANK[g.minTier] ?? 5);
-          if (locked) {
-            return (
-              <div key={g.id} className="game-card locked" title={g.lockHint || `需要${g.minTier}及以上等级`}>
-                <div className="gc-icon">{g.icon}</div>
-                <div className="gc-body">
-                  <h2>{g.name} 🔒</h2>
-                  <p>{g.lockHint || `需要更高等级才能使用（当前：${TIER_LABEL[tier] || tier}）`}</p>
-                  <div className="gc-tags">
-                    {g.tags.map((t) => (<span key={t} className="gc-tag">{t}</span>))}
-                  </div>
-                </div>
-                <span className="gc-go">不可用</span>
-              </div>
-            );
-          }
-          return (
-          <a key={g.id} className="game-card" href={g.href}>
-            <div className="gc-icon">{g.icon}</div>
-            <div className="gc-body">
-              <h2>{g.name}</h2>
-              <p>{g.tagline}</p>
-              <div className="gc-tags">
-                {g.tags.map((t) => (
-                  <span key={t} className="gc-tag">{t}</span>
-                ))}
-                {g.multiplayer && <span className="gc-tag mp">联机（需登录）</span>}
-              </div>
-              {g.legacy && (
-                <span
-                  className="gc-legacy"
-                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); window.location.href = g.legacy; }}
-                  title="旧地址仍然可用"
-                >旧地址</span>
-              )}
-            </div>
-            <span className="gc-go">开始 ›</span>
-          </a>
-          );
-        })}
-
-        {/* 自制游戏库入口 */}
-        <a className="game-card" href="/games/custom-games/#/browse">
-          <div className="gc-icon">🧪</div>
-          <div className="gc-body">
-            <h2>自制游戏库</h2>
-            <p>大家用 HTML 做的小游戏都在这里，点开就能玩。</p>
-            <div className="gc-tags">
-              <span className="gc-tag">社区作品</span>
-            </div>
-          </div>
-          <span className="gc-go">进入 ›</span>
-        </a>
-
-        <div className="game-card placeholder">
-          <div className="gc-icon">🧩</div>
-          <div className="gc-body">
-            <h2>更多游戏即将上线</h2>
-            <p>敬请期待新的游戏与工具。</p>
-          </div>
-        </div>
-      </main>
-
-      {user && (
-        <FeedbackPanel
-          game="home"
-          me={user.username}
-          isAdmin={isAdmin}
-          open={showFeedback}
-          onClose={() => setShowFeedback(false)}
-        />
-      )}
-
-      {user && (
-        <ChatSidebar
-          me={user.username}
-          open={showChat}
-          onClose={() => setShowChat(false)}
-        />
-      )}
-
-      <footer className="home-foot">© 中预三班 · 由Bitbat搭建</footer>
-    </div>
-  );
+  if (skin === 'classic') return <ClassicSite {...ctx} />;
+  return <NewSite {...ctx} />;
 }
