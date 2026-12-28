@@ -12,6 +12,7 @@ const { pf } = require('./pathforge.js');
 const contestSeed = require('./contestSeed.js');
 const { tiers, aiQuota, publishQuota, TIER_LABEL, isAdminTier, isSuperTier } = require('./tiers.js');
 const { publicList: aiModelList, get: aiModelGet } = require('./models.js');
+const aiconv = require('./aiconv.js');
 
 const ADMIN_USERNAME = 'bitbat';
 const ROOM_GAMES = ['bomb', 'gomoku', 'racing', 'class-sim'];
@@ -623,14 +624,16 @@ async function dispatchSocial(event, secret) {
       }
     }
 
-    // ---- AI 历史 ----
+    // ---- AI 历史（按对话取消息） ----
     case 'aiHistory': {
       try {
         const { run: pgRun, parseRows: pgRows } = require('./social.js');
+        const convId = Number(event.convId) || 0;
         const res = await pgRun(
           `SELECT id, role, content, model, extract(epoch from created_at) * 1000 AS ms
-             FROM social.ai_history WHERE username = '${String(me).replace(/'/g, "''")}'
-            ORDER BY id DESC LIMIT 10`,
+             FROM social.ai_history
+            WHERE username = '${String(me).replace(/'/g, "''")}' AND conv_id = ${convId}
+            ORDER BY id ASC LIMIT 400`,
         );
         const rows2 = pgRows(res).map((r) => ({
           id: Number(r.id),
@@ -638,12 +641,38 @@ async function dispatchSocial(event, secret) {
           content: r.content,
           model: r.model || '',
           at: Number(r.ms),
-        })).reverse();
+        }));
         return { ok: true, history: rows2 };
       } catch (e) {
         return { ok: false, message: e.message };
       }
     }
+
+    // ---- AI 多会话：每个用户最多保存 3 条对话 ----
+    case 'aiConvs': {
+      try {
+        return { ok: true, convs: await aiconv.list(me) };
+      } catch (e) {
+        return { ok: false, message: e.message };
+      }
+    }
+    case 'aiConvCreate': {
+      try {
+        const r = await aiconv.create(me);
+        return { ok: true, conv: r.conv, dropped: r.dropped, convs: r.convs };
+      } catch (e) {
+        return { ok: false, message: e.message };
+      }
+    }
+    case 'aiConvDelete': {
+      try {
+        await aiconv.remove(me, Number(event.id) || 0);
+        return { ok: true, convs: await aiconv.list(me) };
+      } catch (e) {
+        return { ok: false, message: e.message };
+      }
+    }
+
     case 'aiClear': {
       try {
         const { run: pgRun } = require('./social.js');
@@ -975,6 +1004,7 @@ exports.main = async (event = {}) => {
       'groupCreate', 'groupList', 'groupGet', 'groupAdd', 'groupKick', 'groupLeave', 'groupDissolve',
       'tierGet', 'tierList', 'tierSet',
       'aiModels', 'aiDeduct', 'aiRefund', 'aiHistory', 'aiClear', 'aiPing',
+      'aiConvs', 'aiConvCreate', 'aiConvDelete',
       'ojPing', 'ojProblems', 'ojProblem', 'ojProblemSave', 'ojProblemDelete',
       'ojSubmit', 'ojMySubmissions', 'ojProblemSubmissions', 'ojSubmission',
       'ojRanking', 'ojSolutions', 'ojAddSolution', 'ojLikeSolution',

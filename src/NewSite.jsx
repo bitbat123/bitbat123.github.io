@@ -153,7 +153,6 @@ export default function NewSite({
             <div>
               <div className="crumb">HOME / GAME HUB</div>
               <h1>下课了，来玩点什么？</h1>
-              <p>这里是中预三班的小游戏集合。不同软件保留自己的玩法和布局，只共享一套好认、好玩的界面皮肤。</p>
             </div>
             <a className="primary-btn" href="/games/pathforge/">继续 PathForge →</a>
           </div>
@@ -215,7 +214,6 @@ export default function NewSite({
           <div className="section" id="catalog">
             <div>
               <h2>按类型找游戏</h2>
-              <p>同类型的游戏放在一起，不再把入口散落在页面上。</p>
             </div>
           </div>
           <div className="grid">
@@ -253,7 +251,6 @@ export default function NewSite({
           <div className="section">
             <div>
               <h2>换一套心情</h2>
-              <p>六套设计风格，页面结构不动。</p>
             </div>
           </div>
           <div className="paper theme-strip">
