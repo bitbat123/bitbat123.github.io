@@ -60,6 +60,12 @@
     '#hub-topbar .hub-menu small{display:block;color:var(--muted);font-size:10px;}',
     '#hub-topbar .hub-home{margin-left:auto;padding:6px 10px;border:1px solid var(--line);border-radius:8px;font-size:12px;color:var(--muted);white-space:nowrap;flex:none;}',
     '#hub-topbar .hub-home:hover{border-color:var(--accent);color:var(--accent);}',
+    /* 显眼的「反馈」「聊天室」 */
+    '#hub-topbar .hub-hot{display:inline-flex;align-items:center;gap:4px;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:750;white-space:nowrap;text-decoration:none;margin-left:4px;}',
+    '#hub-topbar .hub-hot-fb{border:1px solid var(--accent);color:var(--accent);background:var(--soft);}',
+    '#hub-topbar .hub-hot-fb:hover{background:var(--accent);color:var(--paper);}',
+    '#hub-topbar .hub-hot-chat{border:1px solid var(--accent);background:var(--accent);color:var(--paper);}',
+    '#hub-topbar .hub-hot-chat:hover{filter:brightness(1.08);}',
     '#hub-topbar[data-theme="paper"]{--paper:#fffdf7;--ink:#302d28;--muted:#81796b;--line:#d9d1c2;--accent:#d7653e;--soft:#f8e2d8;}',
     '#hub-topbar[data-theme="night"]{--paper:#202d38;--ink:#edf2ee;--muted:#a7b7b3;--line:#40525b;--accent:#f18c68;--soft:#4b332f;}',
     '#hub-topbar[data-theme="berry"]{--paper:#fffafd;--ink:#432b3b;--muted:#967488;--line:#e3c5d3;--accent:#c95678;--soft:#f7dce5;}',
@@ -89,12 +95,15 @@
       + ' <span class="hub-arrow">▾</span></a><div class="hub-menu">' + menu + '</div></div>';
   }).join('');
 
+  var hot = '<a class="hub-hot hub-hot-fb" href="/#feedback" title="反馈与建议">📮 反馈</a>'
+    + '<a class="hub-hot hub-hot-chat" href="/games/chat/" title="聊天室">💬 聊天室</a>';
+
   var bar = document.createElement('div');
   bar.id = 'hub-topbar';
   bar.setAttribute('data-theme', skin);
   bar.innerHTML = '<a class="hub-brand" href="/"><span class="hub-mark">B</span>'
     + '<span>bitbat123.github.io<small>同学们的游戏站</small></span></a>'
-    + '<nav class="hub-nav"><div class="hub-item"><a href="/">主页</a></div>' + nav + '</nav>'
+    + '<nav class="hub-nav"><div class="hub-item"><a href="/">主页</a></div>' + nav + hot + '</nav>'
     + '<a class="hub-home" href="/#catalog">游戏目录</a>';
 
   function mount() {

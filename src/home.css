@@ -60,9 +60,9 @@ html:not([data-theme="classic"]) body {
 
 /* 顶栏 */
 .nd .top {
-  height: 62px; border-bottom: 1px solid var(--line); background: var(--paper);
-  display: flex; align-items: center; gap: 14px;
-  padding: 0 clamp(14px, 4vw, 54px); position: sticky; top: 0; z-index: 30;
+  min-height: 62px; border-bottom: 1px solid var(--line); background: var(--paper);
+  display: flex; align-items: center; gap: 10px;
+  padding: 5px clamp(12px, 3vw, 40px); position: sticky; top: 0; z-index: 30;
 }
 .nd .mark {
   width: 35px; height: 35px; border-radius: 10px; background: var(--accent); color: var(--paper);
@@ -71,10 +71,10 @@ html:not([data-theme="classic"]) body {
 }
 .nd .site-name { font-weight: 850; font-size: 16px; white-space: nowrap; }
 .nd .site-name small { display: block; font-size: 10px; color: var(--muted); font-weight: 500; }
-.nd .top nav { display: flex; gap: 2px; margin-left: 6px; overflow: visible; }
+.nd .top nav { display: flex; gap: 1px; margin-left: 4px; overflow: visible; }
 .nd .top nav button {
   border: 0; background: transparent; color: var(--muted);
-  padding: 7px 8px; border-radius: 8px; white-space: nowrap; font-size: 13px;
+  padding: 6px 7px; border-radius: 8px; white-space: nowrap; font-size: 12.5px;
 }
 .nd .top nav button:hover, .nd .top nav button.on { background: var(--soft); color: var(--accent); font-weight: 750; }
 .nd .top-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
@@ -358,3 +358,22 @@ html:not([data-theme="classic"]) .btn-reject { border: 1px solid var(--line); bo
 html:not([data-theme="classic"]) .btn-approve { color: var(--good); border-color: var(--good); }
 html:not([data-theme="classic"]) .btn-reject { color: #b3261e; border-color: #b3261e; }
 html:not([data-theme="classic"]) .role-tag { display: inline-block; margin-left: 8px; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--paper2); color: var(--muted); }
+
+/* ---------------- 顶栏上更显眼的「反馈」「聊天室」 ---------------- */
+.nd .top nav .nav-hot {
+  display: inline-flex; align-items: center; gap: 4px;
+  border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 750;
+  margin-left: 4px; text-decoration: none; white-space: nowrap;
+}
+.nd .top nav .nav-hot-fb { border: 1px solid var(--accent); color: var(--accent); background: var(--soft); }
+.nd .top nav .nav-hot-fb:hover { background: var(--accent); color: var(--paper); }
+.nd .top nav .nav-hot-chat { border: 1px solid var(--accent); background: var(--accent); color: var(--paper); }
+.nd .top nav .nav-hot-chat:hover { filter: brightness(1.08); color: var(--paper); }
+
+html[data-theme="classic"] .tb-btn.tb-hot {
+  border-color: rgba(139, 92, 246, .75);
+  background: rgba(139, 92, 246, .22);
+  color: #ede9fe;
+  font-weight: 700;
+}
+html[data-theme="classic"] .tb-btn.tb-hot:hover { background: rgba(139, 92, 246, .42); }

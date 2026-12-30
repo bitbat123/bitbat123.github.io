@@ -1,7 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import AuthPanel from './components/AuthPanel.jsx';
 import DeleteAccountDialog from './components/DeleteAccountDialog.jsx';
-import ChatSidebar from './components/ChatSidebar.jsx';
 import FeedbackPanel from './components/FeedbackPanel.jsx';
 import AdminManager from './components/AdminManager.jsx';
 import TierBadge, { TIER_RANK, TIER_LABEL } from './components/TierBadge.jsx';
@@ -36,6 +35,18 @@ export default function NewSite({
   const [showSkins, setShowSkins] = useState(false);
   const [recent, setRecent] = useState(readRecent);
 
+  // 从子站顶栏点「反馈」会跳到 /#feedback：登录后自动打开反馈抽屉
+  useEffect(() => {
+    if (window.location.hash !== '#feedback') return;
+    if (user) {
+      setShowFeedback(true);
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    } else if (guest) {
+      setGuest(false);
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  }, [user, guest]);
+
   const loggedIn = !!(user || guest);
   const lockedOf = (g) => !!(g && g.minTier && (TIER_RANK[tier] ?? 5) > (TIER_RANK[g.minTier] ?? 5));
 
@@ -43,8 +54,7 @@ export default function NewSite({
     if (!g) return;
     if (lockedOf(g)) return;
     if (g.action === 'chat') {
-      if (!user) { window.alert('聊天室需要登录后使用。'); return; }
-      setShowChat(true);
+      window.location.href = '/games/chat/';
       return;
     }
     if (g.href) {
@@ -85,16 +95,17 @@ export default function NewSite({
               </div>
             </div>
           ))}
-          {user && <button onClick={() => setShowFeedback(true)}>反馈</button>}
-          {user && <button onClick={() => setShowChat(true)}>聊天室</button>}
+          <button
+            className="nav-hot nav-hot-fb"
+            onClick={() => { if (user) setShowFeedback(true); else setGuest(false); }}
+            title="反馈与建议"
+          >📮 反馈</button>
+          <a className="nav-hot nav-hot-chat" href="/games/chat/" title="聊天室">💬 聊天室</a>
           {user && isAdmin && <button onClick={() => setShowAdminPanel(true)}>管理</button>}
         </nav>
       )}
       <div className="top-actions">
         <button className="theme-btn" onClick={() => setShowSkins(true)}>换皮肤</button>
-        {loggedIn && (
-          <button className="plain-btn" onClick={() => scrollTo('catalog')}>游戏目录</button>
-        )}
         {user ? (
           <span className="account">
             <span className="account-name">{user.username}</span>
@@ -309,13 +320,6 @@ export default function NewSite({
         />
       )}
 
-      {user && (
-        <ChatSidebar
-          me={user.username}
-          open={showChat}
-          onClose={() => setShowChat(false)}
-        />
-      )}
     </div>
   );
 }

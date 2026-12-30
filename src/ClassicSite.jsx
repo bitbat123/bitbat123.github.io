@@ -4,7 +4,6 @@ import AuthPanel from './components/AuthPanel.jsx';
 import AdminPanel from './components/AdminPanel.jsx';
 import MemberList from './components/MemberList.jsx';
 import DeleteAccountDialog from './components/DeleteAccountDialog.jsx';
-import ChatSidebar from './components/ChatSidebar.jsx';
 import FeedbackPanel from './components/FeedbackPanel.jsx';
 import AdminManager from './components/AdminManager.jsx';
 import TierBadge, { TIER_RANK, TIER_LABEL } from './components/TierBadge.jsx';
@@ -61,14 +60,14 @@ export default function ClassicSite({
 
         <nav className="tb-actions">
           {user && (
-            <button className="tb-btn" onClick={() => setShowFeedback(true)} title="反馈与建议">
+            <button className="tb-btn tb-hot" onClick={() => setShowFeedback(true)} title="反馈与建议">
               📮 反馈
             </button>
           )}
           {user && (
-            <button className="tb-btn" onClick={() => setShowChat(true)} title="聊天室">
+            <a className="tb-btn tb-hot" href="/games/chat/" title="聊天室">
               💬 聊天室
-            </button>
+            </a>
           )}
           {user && isAdmin && (
             <button
@@ -232,14 +231,6 @@ export default function ClassicSite({
           isAdmin={isAdmin}
           open={showFeedback}
           onClose={() => setShowFeedback(false)}
-        />
-      )}
-
-      {user && (
-        <ChatSidebar
-          me={user.username}
-          open={showChat}
-          onClose={() => setShowChat(false)}
         />
       )}
 
